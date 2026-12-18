@@ -1,5 +1,5 @@
 use jni::{
-    objects::{JClass, JObjectArray, JString},
+    objects::{JBooleanArray, JClass, JObjectArray, JString},
     sys::jstring,
     JNIEnv,
 };
@@ -7,7 +7,7 @@ use std::{fs, io::Write};
 
 // Android renders each page, including international text, to JPEG. PDF objects
 // embed those images directly, so the shared document needs no fonts or network.
-fn pdf(pages: &[Vec<u8>]) -> Vec<u8> {
+fn pdf(pages: &[Vec<u8>], landscape: &[u8]) -> Vec<u8> {
     let count = 2 + pages.len() * 3;
     let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
     let mut offsets = vec![0usize; count + 1];
@@ -35,14 +35,19 @@ fn pdf(pages: &[Vec<u8>]) -> Vec<u8> {
     );
     for (i, image) in pages.iter().enumerate() {
         let id = 3 + i * 3;
-        object(&mut out, &mut offsets, id, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {} 0 R >> >> /Contents {} 0 R >>", id+1, id+2).as_bytes());
-        let mut body = format!("<< /Type /XObject /Subtype /Image /Width 1190 /Height 1684 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n", image.len()).into_bytes();
+        let (page_width, page_height, image_width, image_height) = if landscape[i] != 0 {
+            (842, 595, 1684, 1190)
+        } else {
+            (595, 842, 1190, 1684)
+        };
+        object(&mut out, &mut offsets, id, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_width} {page_height}] /Resources << /XObject << /Im0 {} 0 R >> >> /Contents {} 0 R >>", id+1, id+2).as_bytes());
+        let mut body = format!("<< /Type /XObject /Subtype /Image /Width {image_width} /Height {image_height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n", image.len()).into_bytes();
         body.extend_from_slice(image);
         body.extend_from_slice(b"\nendstream");
         object(&mut out, &mut offsets, id + 1, &body);
-        let stream = b"q 595 0 0 842 0 0 cm /Im0 Do Q\n";
+        let stream = format!("q {page_width} 0 0 {page_height} 0 0 cm /Im0 Do Q\n");
         let mut body = format!("<< /Length {} >>\nstream\n", stream.len()).into_bytes();
-        body.extend_from_slice(stream);
+        body.extend_from_slice(stream.as_bytes());
         body.extend_from_slice(b"endstream");
         object(&mut out, &mut offsets, id + 2, &body);
     }
@@ -66,6 +71,7 @@ pub extern "system" fn Java_com_photonotes_MainActivity_writePdf(
     _: JClass,
     path: JString,
     pages: JObjectArray,
+    orientations: JBooleanArray,
 ) -> jstring {
     let result = (|| -> Result<(), String> {
         let path: String = env.get_string(&path).map_err(|e| e.to_string())?.into();
@@ -73,6 +79,16 @@ pub extern "system" fn Java_com_photonotes_MainActivity_writePdf(
         if count == 0 {
             return Err("Add a photo first".into());
         }
+        if env
+            .get_array_length(&orientations)
+            .map_err(|e| e.to_string())?
+            != count
+        {
+            return Err("Page orientations do not match the page count".into());
+        }
+        let mut landscape = vec![0; count as usize];
+        env.get_boolean_array_region(&orientations, 0, &mut landscape)
+            .map_err(|e| e.to_string())?;
         let mut images = Vec::new();
         for i in 0..count {
             let obj = env
@@ -83,7 +99,7 @@ pub extern "system" fn Java_com_photonotes_MainActivity_writePdf(
                     .map_err(|e| e.to_string())?,
             );
         }
-        fs::write(path, pdf(&images)).map_err(|e| e.to_string())
+        fs::write(path, pdf(&images, &landscape)).map_err(|e| e.to_string())
     })();
     match result {
         Ok(()) => std::ptr::null_mut(),

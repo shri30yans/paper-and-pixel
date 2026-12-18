@@ -1,7 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.photonotes">
+ <uses-permission android:name="android.permission.CAMERA" />
+ <uses-feature android:name="android.hardware.camera.any" android:required="false" />
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
  <application android:label="Photo Notes" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
   <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <activity android:name=".CameraActivity" android:screenOrientation="landscape" />
+  <activity android:name=".ScanActivity" android:screenOrientation="landscape" />
   <activity android:name=".ReviewActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize" />
   <activity android:name=".ReorderActivity" android:screenOrientation="landscape" />
   <activity android:name=".PdfPreviewActivity" android:screenOrientation="landscape" />
