@@ -1,18 +1,18 @@
-# Photo Notes
+# Paper & Pixel
 
-Photo Notes is an offline Android app for turning a sequence of photos and captions into a PDF you can preview and share.
+Paper & Pixel is an offline Android app for turning a sequence of photos and captions into a PDF you can preview and share.
 
 ## The problem
 
 Photos often end up scattered across a camera roll, while the details that give each image context live somewhere else. Combining them into a clear, ordered document can mean switching between several apps and repeating the same steps for every photo.
 
-Photo Notes brings that workflow together: capture an image, scan or crop it, optionally add a caption, and continue to the next one. When the report is ready, arrange the photos, preview the PDF, and share it using any compatible app.
+Paper & Pixel brings that workflow together: capture an image, scan or crop it, optionally add a caption, and continue to the next one. When the report is ready, arrange the photos, preview the PDF, and share it using any compatible app.
 
 ## App images
 
 Portrait-format views of the landscape Android interface:
 
-<img src="docs/images/reports.svg" alt="Photo Notes home screen and reports" width="340"> <img src="docs/images/capture.svg" alt="Photo Notes report screen" width="340">
+<img src="docs/images/reports.svg" alt="Paper & Pixel home screen and reports" width="340"> <img src="docs/images/capture.svg" alt="Paper & Pixel report screen" width="340">
 
 ## What it does
 
@@ -40,7 +40,7 @@ You need Rust with the `aarch64-linux-android` target, a JDK, and an Android SDK
 ```sh
 rustup target add aarch64-linux-android
 ./build.sh
-adb install -r build/PhotoNotes.apk
+adb install -r build/PaperAndPixel.apk
 ```
 
 The script creates a local development signing key in `build/debug.keystore`. Keep that key if you want later builds to update an installation signed with it. This build is not signed for release distribution.
