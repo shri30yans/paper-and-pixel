@@ -2,13 +2,14 @@
  <uses-permission android:name="android.permission.CAMERA" />
  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
- <application android:label="Paper &amp; Pixel" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
-  <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
-  <activity android:name=".CameraActivity" android:screenOrientation="landscape" />
-  <activity android:name=".ScanActivity" android:screenOrientation="landscape" />
-  <activity android:name=".ReviewActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize" />
-  <activity android:name=".ReorderActivity" android:screenOrientation="landscape" />
-  <activity android:name=".PdfPreviewActivity" android:screenOrientation="landscape" />
+ <application android:label="PDF Maker" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+  <activity android:name=".MainActivity" android:label="PDF Maker" android:exported="true" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <activity android:name=".CameraActivity" android:screenOrientation="portrait" />
+  <activity android:name=".ScanActivity" android:screenOrientation="portrait" />
+  <activity android:name=".ReviewActivity" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+  <activity android:name=".ReorderActivity" android:screenOrientation="portrait" />
+  <activity android:name=".PdfPreviewActivity" android:screenOrientation="portrait" />
+  <activity android:name=".SignatureActivity" android:screenOrientation="portrait" />
   <provider android:name=".FilesProvider" android:authorities="com.photonotes.files" android:exported="false" android:grantUriPermissions="true" />
  </application>
 </manifest>

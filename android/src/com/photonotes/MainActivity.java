@@ -3,57 +3,482 @@ package com.photonotes;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.*;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import java.io.*;
-import java.util.UUID;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
 
 public class MainActivity extends Activity {
- static {System.loadLibrary("photo_notes");}
- static native String writePdf(String path,byte[][] pages,boolean[] landscape);
- private static final int CAMERA=1,PICK=2,REVIEW=3,REORDER=4;
- private ReportStore store;private ReportStore.Report report;private LinearLayout photoList;private TextView photoCount;private EditText title;private boolean generating;
- int dp(int n){return Ui.dp(this,n);}
- Uri uri(String name){return Uri.parse("content://"+getPackageName()+".files/"+name);}
- public void onCreate(Bundle state){super.onCreate(state);getWindow().setStatusBarColor(Color.WHITE);getWindow().setNavigationBarColor(Color.WHITE);try{clearOldDraft();store=new ReportStore(this);}catch(Exception e){new AlertDialog.Builder(this).setMessage("Could not open reports. Your data has not been changed.").setPositiveButton("Close",(d,w)->finish()).show();return;}String id=state!=null?state.getString("report"):getPreferences(0).getString("active_for_capture",null);report=id==null?null:store.find(id);if(report==null)home();else reportScreen();}
- void clearOldDraft() throws Exception {android.content.SharedPreferences prefs=getPreferences(0);if(prefs.getBoolean("legacy_removed",false))return;JSONArray old=new JSONArray(prefs.getString("photos","[]"));for(int i=0;i<old.length();i++){String file=new java.io.File(old.getJSONObject(i).optString("file")).getName();if(file.startsWith("photo_"))new File(getFilesDir(),file).delete();}String pending=prefs.getString("pending","");if(pending.startsWith("photo_"))new File(getFilesDir(),new File(pending).getName()).delete();new File(getFilesDir(),"Photo-Notes.pdf").delete();if(!prefs.edit().remove("photos").remove("title").remove("pending").putBoolean("legacy_removed",true).commit())throw new IOException("Could not clear old draft");}
- boolean persist(){try{store.save();return true;}catch(Exception e){message("Could not save report. Please try again.");return false;}}
- LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
- LinearLayout root(){LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.HORIZONTAL);r.setBackgroundColor(Ui.PAPER);r.setFocusableInTouchMode(true);setContentView(r);Ui.insets(r);return r;}
- Button button(String name,boolean primary,Runnable action){Button b=Ui.button(this,name,primary);b.setOnClickListener(v->action.run());return b;}
- TextView text(String s,int size,boolean strong){return Ui.text(this,s,size,strong);}
- void home(){report=null;getPreferences(0).edit().remove("active_for_capture").apply();LinearLayout r=root();LinearLayout side=column();side.setPadding(dp(24),dp(20),dp(20),dp(20));r.addView(side,new LinearLayout.LayoutParams(0,-1,2));side.addView(text("Paper & Pixel",26,true));side.addView(text("Clear reports, one photo at a time.",14,false));Space space=new Space(this);side.addView(space,new LinearLayout.LayoutParams(1,0,1));side.addView(button("+  New report",true,()->{report=store.create();persist();reportScreen();}));
-  LinearLayout right=column();right.setPadding(dp(16),dp(20),dp(24),dp(12));r.addView(right,new LinearLayout.LayoutParams(0,-1,3));right.addView(text("Your reports",21,true));TextView help=text("Open a report to continue or preview it.",13,false);right.addView(help);ScrollView sc=new ScrollView(this);right.addView(sc,new LinearLayout.LayoutParams(-1,0,1));LinearLayout items=column();sc.addView(items);if(store.reports.isEmpty()){TextView empty=text("No reports yet.\nStart a new report to add photos.",16,false);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(20),dp(28),dp(20),dp(28));items.addView(empty);return;}for(ReportStore.Report item:store.reports)addReport(items,item);}
- void addReport(LinearLayout items,ReportStore.Report item){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(8),dp(8),dp(8));row.setBackground(Ui.shape(this,Color.WHITE,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(8),0,0);items.addView(row,p);LinearLayout info=column();row.addView(info,new LinearLayout.LayoutParams(0,-2,1));info.addView(text(item.title.trim().isEmpty()?"Untitled report":item.title,16,true));info.addView(text(item.photos.size()+(item.photos.size()==1?" photo":" photos"),13,false));info.setOnClickListener(v->{report=item;reportScreen();});Button open=button("Open",false,()->{report=item;reportScreen();});row.addView(open);Button del=button("Delete",false,()->new AlertDialog.Builder(this).setTitle("Delete report?").setMessage("This removes the report and its photos.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{for(ReportStore.Photo photo:item.photos)deletePhoto(photo);new File(getFilesDir(),"report_"+item.id+".pdf").delete();store.reports.remove(item);persist();home();}).show());row.addView(del);}
- void reportScreen(){if(report==null){home();return;}LinearLayout root=root();LinearLayout side=column();side.setPadding(dp(24),dp(16),dp(16),dp(16));root.addView(side,new LinearLayout.LayoutParams(0,-1,2));TextView back=text("‹  All reports",15,true);back.setTextColor(Ui.ACCENT);back.setPadding(0,0,0,dp(8));side.addView(back);back.setOnClickListener(v->home());side.addView(text("Report title",13,true));title=new EditText(this);title.setSingleLine();title.setTextSize(16);title.setHint("Untitled report");title.setText(report.title);side.addView(title);title.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){report.title=s.toString();persist();}public void afterTextChanged(Editable e){}});
-  LinearLayout actions=new LinearLayout(this);side.addView(actions);actions.addView(new CaptureAction(this,"Camera",true,()->camera()),new LinearLayout.LayoutParams(0,dp(60),1));actions.addView(new CaptureAction(this,"Gallery",false,()->pick()),new LinearLayout.LayoutParams(0,dp(60),1));Space gap=new Space(this);side.addView(gap,new LinearLayout.LayoutParams(1,0,1));side.addView(button("Preview PDF",true,()->preview()));side.addView(text("Preview and share when you're ready.",12,false));
-  LinearLayout right=column();right.setPadding(dp(16),dp(16),dp(24),dp(12));root.addView(right,new LinearLayout.LayoutParams(0,-1,3));LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);right.addView(heading);heading.addView(text("Photos",21,true),new LinearLayout.LayoutParams(0,-2,1));photoCount=text("",13,false);heading.addView(photoCount);Button reorder=button("Reorder",false,()->reorder());heading.addView(reorder);right.addView(text("Tap a photo to edit its crop or caption.",13,false));ScrollView sc=new ScrollView(this);right.addView(sc,new LinearLayout.LayoutParams(-1,0,1));photoList=column();sc.addView(photoList);renderPhotos();}
- void renderPhotos(){photoList.removeAllViews();photoCount.setText(report.photos.size()+(report.photos.size()==1?" photo":" photos"));if(report.photos.isEmpty()){TextView empty=text("Ready when you are.\nTake a photo or add one from your gallery.",15,false);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(15),dp(36),dp(15),dp(36));photoList.addView(empty);return;}for(int i=0;i<report.photos.size();i++)photoRow(i);}
- void photoRow(int index){ReportStore.Photo p=report.photos.get(index);LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(8),dp(8),dp(8));row.setBackground(Ui.shape(this,Color.WHITE,12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,0);photoList.addView(row,lp);Bitmap bm=PhotoLoader.load(new File(getFilesDir(),p.file),500);ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);if(bm!=null){int x=Math.max(0,Math.min(bm.getWidth()-1,(int)(p.left*bm.getWidth()))),y=Math.max(0,Math.min(bm.getHeight()-1,(int)(p.top*bm.getHeight())));int x2=Math.max(x+1,Math.min(bm.getWidth(),(int)(p.right*bm.getWidth()))),y2=Math.max(y+1,Math.min(bm.getHeight(),(int)(p.bottom*bm.getHeight())));image.setImageBitmap(Bitmap.createBitmap(bm,x,y,x2-x,y2-y));}else image.setBackgroundColor(Color.LTGRAY);row.addView(image,new LinearLayout.LayoutParams(dp(76),dp(58)));LinearLayout info=column();info.setPadding(dp(12),0,0,0);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));info.addView(text("Photo "+(index+1),15,true));TextView cap=text(p.caption.isEmpty()?"Add a caption":p.caption,13,false);cap.setMaxLines(2);info.addView(cap);image.setOnClickListener(v->review(index,false));info.setOnClickListener(v->review(index,false));Button remove=button("×",false,()->new AlertDialog.Builder(this).setMessage("Remove this photo and caption?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{report.photos.remove(p);deletePhoto(p);persist();renderPhotos();}).show());remove.setContentDescription("Remove photo");row.addView(remove,new LinearLayout.LayoutParams(dp(46),dp(48)));}
- void deletePhoto(ReportStore.Photo p){new File(getFilesDir(),p.file).delete();if(p.source!=null&&!p.source.equals(p.file))new File(getFilesDir(),p.source).delete();}
- String fileName(){return "photo_"+UUID.randomUUID()+".jpg";}
- void camera(){String file=fileName();getPreferences(0).edit().putString("capture_pending",file).putString("active_for_capture",report.id).apply();try{Intent i=new Intent(this,CameraActivity.class);i.putExtra("file",file);i.putExtra("document",getPreferences(0).getBoolean("document_mode",false));startActivityForResult(i,CAMERA);}catch(Exception e){getPreferences(0).edit().remove("capture_pending").remove("active_for_capture").apply();message("No camera app is available.");}}
- void pick(){getPreferences(0).edit().putString("active_for_capture",report.id).apply();Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK);}
- void review(int index,boolean camera){review(index,camera,false);}
- void review(int index,boolean camera,boolean autoScan){ReportStore.Photo p=report.photos.get(index);getPreferences(0).edit().putInt("review_index",index).putBoolean("review_camera",camera).putString("active_for_capture",report.id).apply();Intent i=new Intent(this,ReviewActivity.class);i.putExtra("file",p.file);i.putExtra("source",p.source);i.putExtra("caption",p.caption);i.putExtra("left",p.left);i.putExtra("top",p.top);i.putExtra("right",p.right);i.putExtra("bottom",p.bottom);i.putExtra("camera",camera);i.putExtra("auto_scan",autoScan);startActivityForResult(i,REVIEW);}
- protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(report==null)return;if(request==CAMERA){String f=getPreferences(0).getString("capture_pending","");getPreferences(0).edit().remove("capture_pending").apply();if(result==RESULT_OK&&!f.isEmpty()){boolean document=data!=null&&data.getBooleanExtra("document",false);getPreferences(0).edit().putBoolean("document_mode",document).apply();addForReview(f,true,document);}else{if(!f.isEmpty())new File(getFilesDir(),f).delete();getPreferences(0).edit().remove("active_for_capture").apply();}}else if(request==PICK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)copySelected(data.getData());else getPreferences(0).edit().remove("active_for_capture").apply();}else if(request==REVIEW)finishReview(result,data);else if(request==REORDER)finishReorder(result,data);}
- void reorder(){if(report.photos.size()<2){message("Add at least two photos to reorder.");return;}getPreferences(0).edit().putString("active_for_capture",report.id).apply();Intent i=new Intent(this,ReorderActivity.class);i.putExtra("report",report.id);startActivityForResult(i,REORDER);}
- void finishReorder(int result,Intent data){getPreferences(0).edit().remove("active_for_capture").apply();if(result!=RESULT_OK||data==null)return;int[] order=data.getIntArrayExtra("order");if(order==null||order.length!=report.photos.size())return;java.util.ArrayList<ReportStore.Photo> sorted=new java.util.ArrayList<>();boolean[] used=new boolean[order.length];for(int index:order){if(index<0||index>=order.length||used[index])return;used[index]=true;sorted.add(report.photos.get(index));}report.photos.clear();report.photos.addAll(sorted);persist();renderPhotos();}
- void copySelected(Uri selected){String f=fileName();try{try(InputStream in=getContentResolver().openInputStream(selected);OutputStream out=openFileOutput(f,0)){if(in==null)throw new IOException();byte[] b=new byte[16384];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}addForReview(f,false,false);}catch(Exception e){new File(getFilesDir(),f).delete();message("Could not open that image.");}}
- void addForReview(String f,boolean camera,boolean autoScan){BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(new File(getFilesDir(),f).getAbsolutePath(),o);if(o.outWidth<=0||o.outHeight<=0){new File(getFilesDir(),f).delete();getPreferences(0).edit().remove("active_for_capture").apply();message("Could not open that photo. Please try again.");return;}report.photos.add(new ReportStore.Photo(f,"",0,0,1,1));persist();getPreferences(0).edit().putBoolean("review_new",true).apply();review(report.photos.size()-1,camera,autoScan);}
- void finishReview(int result,Intent data){int index=getPreferences(0).getInt("review_index",-1);boolean isNew=getPreferences(0).getBoolean("review_new",false);getPreferences(0).edit().remove("review_new").remove("review_index").remove("active_for_capture").apply();if(index<0||index>=report.photos.size())return;ReportStore.Photo p=report.photos.get(index);if(result==RESULT_OK&&data!=null){String previous=p.file,previousSource=p.source,previousCaption=p.caption;float oldLeft=p.left,oldTop=p.top,oldRight=p.right,oldBottom=p.bottom;String updated=data.getStringExtra("file");if(updated!=null)p.file=updated;p.source=data.getStringExtra("source");if(p.source==null)p.source=p.file;p.caption=data.getStringExtra("caption");p.left=data.getFloatExtra("left",0);p.top=data.getFloatExtra("top",0);p.right=data.getFloatExtra("right",1);p.bottom=data.getFloatExtra("bottom",1);if(!persist()){if(updated!=null&&!updated.equals(previous)&&!updated.equals(previousSource))new File(getFilesDir(),updated).delete();p.file=previous;p.source=previousSource;p.caption=previousCaption;p.left=oldLeft;p.top=oldTop;p.right=oldRight;p.bottom=oldBottom;reportScreen();return;}if(!previous.equals(p.file)&&!previous.equals(p.source))new File(getFilesDir(),previous).delete();reportScreen();if(data.getBooleanExtra("next",false))camera();}else if(isNew){report.photos.remove(index);deletePhoto(p);persist();reportScreen();}else reportScreen();}
- void preview(){if(report.photos.isEmpty()){message("Add a photo before previewing the PDF.");return;}if(generating)return;generating=true;message("Preparing preview…");ReportStore.Report current=report;new Thread(()->{try{File f=PdfBuilder.create(this,current);runOnUiThread(()->{generating=false;Intent i=new Intent(this,PdfPreviewActivity.class);i.putExtra("file",f.getName());startActivity(i);});}catch(Exception e){runOnUiThread(()->{generating=false;message("Could not prepare PDF: "+e.getMessage());});}}).start();}
- protected void onSaveInstanceState(Bundle state){if(report!=null)state.putString("report",report.id);super.onSaveInstanceState(state);}
- public void onBackPressed(){if(report!=null)home();else super.onBackPressed();}
- void message(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
+ static { System.loadLibrary("photo_notes"); }
+ static native String writePdf(String path, byte[][] pages, boolean[] landscape);
+ static native String unlockPdf(String input, String output, String password);
+ private static final int CAMERA = 1, REVIEW = 3, UNLOCK = 5, IMPORT = 6, COMPRESS_PDF = 7;
+ private ReportStore store;
+ private ReportStore.Report report;
+ private boolean generating;
+
+ int dp(int n) { return Ui.dp(this, n); }
+
+ @Override public void onCreate(Bundle state) {
+  super.onCreate(state);
+  try { clearOldDraft(); store = new ReportStore(this); }
+  catch (Exception e) {
+   new AlertDialog.Builder(this).setMessage("Could not open documents. Your data has not been changed.").setPositiveButton("Close", (d, w) -> finish()).show();
+   return;
+  }
+  String id = state != null ? state.getString("report") : null;
+  report = id == null ? null : store.find(id);
+  if (report == null) {
+   home();
+   if (state == null && getPreferences(0).getBoolean("camera_first", false)) cameraFirst();
+  } else openReport(report);
+ }
+
+ @Override protected void onResume() {
+  super.onResume();
+  if (store == null) return;
+  try { store.reload(); } catch (Exception ignored) {}
+  if (report != null) {
+   report = store.find(report.id);
+   if (report == null) home();
+  } else home();
+ }
+
+ void clearOldDraft() throws Exception {
+  android.content.SharedPreferences prefs = getPreferences(0);
+  if (prefs.getBoolean("legacy_removed", false)) return;
+  org.json.JSONArray old = new org.json.JSONArray(prefs.getString("photos", "[]"));
+  for (int i = 0; i < old.length(); i++) {
+   String file = new File(old.getJSONObject(i).optString("file")).getName();
+   if (file.startsWith("photo_")) new File(getFilesDir(), file).delete();
+  }
+  String pending = prefs.getString("pending", "");
+  if (pending.startsWith("photo_")) new File(getFilesDir(), new File(pending).getName()).delete();
+  new File(getFilesDir(), "Photo-Notes.pdf").delete();
+  if (!prefs.edit().remove("photos").remove("title").remove("pending").putBoolean("legacy_removed", true).commit()) throw new java.io.IOException("Could not clear old draft");
+ }
+
+ boolean persist() {
+  try { store.save(); return true; }
+  catch (Exception e) { message("Could not save document. Please try again."); return false; }
+ }
+
+ void home() {
+  report = null;
+  FrameLayout root = new FrameLayout(this);
+  root.setBackgroundColor(Ui.PAPER);
+  setContentView(root);
+  Ui.lightBars(this, root);
+
+  LinearLayout page = Ui.column(this);
+  page.setPadding(0, dp(18), 0, dp(18));
+  root.addView(page, Ui.match());
+
+  LinearLayout header = Ui.row(this);
+  header.setPadding(dp(20), 0, dp(20), 0);
+  page.addView(header);
+  LinearLayout titles = Ui.column(this);
+  header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+  titles.addView(Ui.text(this, "PDF Maker", 26, true));
+  titles.addView(Ui.text(this, "Scan, edit, and share documents.", 13, false));
+  View prefs = Icons.button(this, Icons.SETTINGS, Ui.INK, 44, this::launchOptions);
+  prefs.setContentDescription("Settings");
+  header.addView(prefs, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+  HorizontalScrollView ops = new HorizontalScrollView(this);
+  ops.setHorizontalScrollBarEnabled(false);
+  ops.setClipToPadding(false);
+  ops.setPadding(dp(20), 0, dp(20), 0);
+  LinearLayout strip = Ui.row(this);
+  strip.addView(opCard("Scan", Icons.CAMERA, 0xFFE8F1FF, Ui.ACCENT, this::createDoc));
+  strip.addView(opCard("Import", Icons.IMPORT, 0xFFEFF8F1, 0xFF2E7D32, this::importPhotos));
+  strip.addView(opCard("Unlock PDF", Icons.UNLOCK, 0xFFFFF4E5, 0xFFEF6C00, this::unlockPdf));
+  strip.addView(opCard("Card Scan", Icons.DOC, 0xFFF3EEFF, 0xFF6A1B9A, this::cardScan));
+  strip.addView(opCard("Compress PDF", Icons.COMPRESS, 0xFFFFEBEE, 0xFFC62828, this::compressPick));
+  ops.addView(strip);
+  LinearLayout.LayoutParams opsLp = new LinearLayout.LayoutParams(-1, -2);
+  opsLp.topMargin = dp(16);
+  page.addView(ops, opsLp);
+
+  ScrollView sc = new ScrollView(this);
+  LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(-1, 0, 1);
+  scLp.topMargin = dp(16);
+  page.addView(sc, scLp);
+  LinearLayout items = Ui.column(this);
+  items.setPadding(dp(20), 0, dp(20), dp(88));
+  sc.setClipToPadding(false);
+  sc.addView(items);
+
+  if (store.reports.isEmpty()) {
+   LinearLayout empty = Ui.column(this);
+   empty.setGravity(Gravity.CENTER);
+   empty.setPadding(dp(20), dp(48), dp(20), dp(48));
+   empty.addView(new Icons.IconView(this, Icons.DOC, Ui.MUTED, 28), new LinearLayout.LayoutParams(dp(40), dp(40)));
+   TextView msg = Ui.text(this, "No documents yet.\nTap + to scan your first page.", 16, false);
+   msg.setGravity(Gravity.CENTER);
+   msg.setPadding(0, dp(12), 0, 0);
+   empty.addView(msg);
+   items.addView(empty);
+  } else {
+   for (ReportStore.Report item : store.reports) addReport(items, item);
+  }
+
+  View add = Icons.fab(this, this::createDoc);
+  add.setContentDescription("New document");
+  FrameLayout.LayoutParams fab = new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM | Gravity.RIGHT);
+  fab.setMargins(0, 0, dp(20), dp(20));
+  root.addView(add, fab);
+ }
+
+ View opCard(String label, int icon, int tint, int accent, Runnable action) {
+  LinearLayout card = Ui.column(this);
+  card.setGravity(Gravity.CENTER_HORIZONTAL);
+  card.setPadding(dp(10), dp(12), dp(10), dp(10));
+  card.setBackground(Ui.stroke(this, Color.WHITE, Ui.LINE, 16, 1));
+  View bubble = Icons.circle(this, icon, tint, accent, 40, action);
+  card.addView(bubble, new LinearLayout.LayoutParams(dp(40), dp(40)));
+  TextView t = Ui.text(this, label, 12, true);
+  t.setGravity(Gravity.CENTER);
+  t.setSingleLine(true);
+  t.setPadding(0, dp(8), 0, 0);
+  card.addView(t);
+  card.setOnClickListener(v -> action.run());
+  card.setContentDescription(label);
+  card.setClickable(true);
+  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), -2);
+  lp.rightMargin = dp(10);
+  card.setLayoutParams(lp);
+  return card;
+ }
+
+ void importPhotos() {
+  report = store.create();
+  persist();
+  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.setType("image/*");
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+  startActivityForResult(i, IMPORT);
+ }
+
+ void cardScan() {
+  report = store.create();
+  persist();
+  Intent i = new Intent(this, CameraActivity.class);
+  i.putExtra("report", report.id);
+  i.putExtra("mode", "card");
+  startActivityForResult(i, CAMERA);
+ }
+
+ void compressPick() {
+  if (store.reports.isEmpty()) { pickPdfToCompress(); return; }
+  String[] labels = new String[store.reports.size() + 1];
+  for (int i = 0; i < store.reports.size(); i++) {
+   ReportStore.Report item = store.reports.get(i);
+   labels[i] = item.title.trim().isEmpty() ? "Untitled document" : item.title;
+  }
+  labels[labels.length - 1] = "Choose a PDF file";
+  new AlertDialog.Builder(this).setTitle("Compress PDF").setItems(labels, (d, which) -> {
+   if (which == labels.length - 1) pickPdfToCompress();
+   else compressReport(store.reports.get(which));
+  }).show();
+ }
+
+ void pickPdfToCompress() {
+  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.setType("application/pdf");
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  startActivityForResult(i, COMPRESS_PDF);
+ }
+
+ void compressReport(ReportStore.Report item) {
+  ExportSheet.show(this, preset -> {
+   item.exportPreset = preset;
+   persist();
+   message("Compressing " + ExportPreset.label(preset) + " PDF…");
+   new Thread(() -> {
+    try {
+     File pdf = PdfBuilder.create(this, item);
+     runOnUiThread(() -> sharePdf(pdf.getName()));
+    } catch (Exception e) {
+     runOnUiThread(() -> message("Could not compress that document."));
+    }
+   }).start();
+  });
+ }
+
+ void sharePdf(String name) {
+  Intent i = new Intent(Intent.ACTION_SEND);
+  i.setType("application/pdf");
+  i.putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://" + getPackageName() + ".files/" + name));
+  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  startActivity(Intent.createChooser(i, "Share PDF"));
+ }
+
+ void addReport(LinearLayout items, ReportStore.Report item) {
+  LinearLayout row = Ui.row(this);
+  row.setPadding(dp(12), dp(12), dp(10), dp(12));
+  row.setBackground(Ui.stroke(this, Color.WHITE, Ui.LINE, 16, 1));
+  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+  p.setMargins(0, 0, 0, dp(10));
+  items.addView(row, p);
+
+  ImageView thumb = new ImageView(this);
+  thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  thumb.setBackground(Ui.shape(this, Ui.LINE, 10));
+  if (!item.photos.isEmpty()) thumb.setImageBitmap(PageRenderer.compose(this, item.photos.get(0), 180));
+  row.addView(thumb, new LinearLayout.LayoutParams(dp(58), dp(74)));
+
+  LinearLayout info = Ui.column(this);
+  info.setPadding(dp(12), 0, 0, 0);
+  row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+  info.addView(Ui.text(this, item.title.trim().isEmpty() ? "Untitled document" : item.title, 16, true));
+  TextView meta = Ui.text(this, item.photos.size() + (item.photos.size() == 1 ? " page" : " pages"), 13, false);
+  meta.setPadding(0, dp(2), 0, 0);
+  info.addView(meta);
+  row.setOnClickListener(v -> openReport(item));
+  row.setOnLongClickListener(v -> { rename(item); return true; });
+
+  View preview = Icons.compact(this, Icons.DOC, Ui.ACCENT, () -> { report = item; preview(); });
+  preview.setContentDescription("Preview PDF");
+  LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+  previewLp.rightMargin = dp(6);
+  row.addView(preview, previewLp);
+  View del = Icons.compact(this, Icons.DELETE, Ui.MUTED, () -> confirmDelete(item));
+  del.setContentDescription("Delete document");
+  row.addView(del, new LinearLayout.LayoutParams(dp(38), dp(38)));
+ }
+
+ void confirmDelete(ReportStore.Report item) {
+  new AlertDialog.Builder(this).setTitle("Delete document?").setMessage("This removes the document and its pages.").setNegativeButton("Cancel", null).setPositiveButton("Delete", (d, w) -> {
+   for (ReportStore.Photo photo : item.photos) deletePhoto(photo);
+   new File(getFilesDir(), "report_" + item.id + ".pdf").delete();
+   store.reports.remove(item);
+   persist();
+   home();
+  }).show();
+ }
+
+ void rename(ReportStore.Report item) {
+  EditText input = new EditText(this);
+  input.setSingleLine();
+  input.setHint("Document title");
+  input.setText(item.title);
+  new AlertDialog.Builder(this).setTitle("Rename document").setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+   item.title = input.getText().toString();
+   persist();
+   home();
+  }).show();
+ }
+
+ void cameraFirst() {
+  if (!store.reports.isEmpty() && store.reports.get(0).photos.isEmpty()) report = store.reports.get(0);
+  else { report = store.create(); persist(); }
+  camera();
+ }
+
+ void launchOptions() {
+  boolean on = getPreferences(0).getBoolean("camera_first", false);
+  new AlertDialog.Builder(this).setTitle("Launch").setMessage(on ? "The app currently opens the camera first." : "Open the camera automatically when PDF Maker starts?").setNegativeButton(on ? "Use home" : "Not now", (d, w) -> getPreferences(0).edit().putBoolean("camera_first", false).apply()).setPositiveButton(on ? "Keep camera" : "Open camera first", (d, w) -> getPreferences(0).edit().putBoolean("camera_first", true).apply()).show();
+ }
+
+ void unlockPdf() {
+  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.setType("application/pdf");
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  startActivityForResult(i, UNLOCK);
+ }
+
+ void handleUnlock(android.net.Uri uri) {
+  String source = "unlock_src.pdf";
+  try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.OutputStream out = openFileOutput(source, 0)) {
+   if (in == null) throw new java.io.IOException();
+   byte[] b = new byte[16384]; int n;
+   while ((n = in.read(b)) != -1) out.write(b, 0, n);
+  } catch (Exception e) { message("Could not open that PDF."); return; }
+  EditText input = new EditText(this);
+  input.setHint("PDF password");
+  input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  new AlertDialog.Builder(this).setTitle("Remove password").setView(input).setNegativeButton("Cancel", null).setPositiveButton("Unlock", (d, w) -> runUnlock(source, input.getText().toString())).show();
+ }
+
+ void runUnlock(String source, String password) {
+  message("Unlocking PDF…");
+  new Thread(() -> {
+   String output = "unlocked.pdf";
+   String result = unlockPdf(new File(getFilesDir(), source).getAbsolutePath(), new File(getFilesDir(), output).getAbsolutePath(), password);
+   runOnUiThread(() -> {
+    if (result == null || result.startsWith("error:")) {
+     String err = result == null ? "Could not unlock that PDF." : result.substring(6);
+     message("Wrong password".equals(err) ? "That password is not correct." : err);
+     return;
+    }
+    if ("already".equals(result)) message("This PDF is already unlocked.");
+    else message("Password removed.");
+    Intent preview = new Intent(this, PdfPreviewActivity.class);
+    preview.putExtra("file", output);
+    preview.putExtra("name", "unlocked.pdf");
+    startActivity(preview);
+   });
+  }).start();
+ }
+
+ static String pdfName(ReportStore.Report item) {
+  String title = item == null || item.title == null ? "" : item.title.trim();
+  if (title.isEmpty()) title = "document";
+  title = title.replaceAll("[\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").trim();
+  if (title.isEmpty()) title = "document";
+  return title.toLowerCase().endsWith(".pdf") ? title : title + ".pdf";
+ }
+
+ void createDoc() {
+  report = store.create();
+  persist();
+  camera();
+ }
+
+ void openReport(ReportStore.Report item) {
+  report = item;
+  if (item.photos.isEmpty()) camera();
+  else review(0);
+ }
+
+ void camera() {
+  if (report == null) return;
+  Intent i = new Intent(this, CameraActivity.class);
+  i.putExtra("report", report.id);
+  startActivityForResult(i, CAMERA);
+ }
+
+ void review(int index) {
+  Intent i = new Intent(this, ReviewActivity.class);
+  i.putExtra("report", report.id);
+  i.putExtra("index", index);
+  startActivityForResult(i, REVIEW);
+ }
+
+ void deletePhoto(ReportStore.Photo p) {
+  new File(getFilesDir(), p.file).delete();
+  if (p.source != null && !p.source.equals(p.file)) new File(getFilesDir(), p.source).delete();
+ }
+
+ void preview() {
+  if (report == null || report.photos.isEmpty()) { message("Add a page before previewing the PDF."); return; }
+  if (generating) return;
+  generating = true;
+  message("Preparing preview…");
+  ReportStore.Report current = report;
+  new Thread(() -> {
+   try {
+    File f = PdfBuilder.create(this, current);
+    runOnUiThread(() -> {
+     generating = false;
+     if (isFinishing()) return;
+     Intent i = new Intent(this, PdfPreviewActivity.class);
+     i.putExtra("file", f.getName());
+     i.putExtra("name", pdfName(current));
+     i.putExtra("report", current.id);
+     startActivity(i);
+    });
+   } catch (Exception e) {
+    runOnUiThread(() -> { generating = false; if (!isFinishing()) message("Could not prepare PDF: " + e.getMessage()); });
+   }
+  }).start();
+ }
+
+ @Override protected void onActivityResult(int request, int result, Intent data) {
+  super.onActivityResult(request, result, data);
+  try { store.reload(); } catch (Exception ignored) {}
+  if (request == UNLOCK) {
+   if (result == RESULT_OK && data != null && data.getData() != null) handleUnlock(data.getData());
+   else home();
+   return;
+  }
+  if (request == IMPORT) {
+   if (result == RESULT_OK && data != null) importSelected(data);
+   else { discardEmptyReport(); home(); }
+   return;
+  }
+  if (request == COMPRESS_PDF) {
+   if (result == RESULT_OK && data != null && data.getData() != null) compressPickedPdf(data.getData());
+   else home();
+   return;
+  }
+  if (report != null) report = store.find(report.id);
+  discardEmptyReport();
+  home();
+ }
+
+ void discardEmptyReport() {
+  if (report == null || !report.photos.isEmpty()) return;
+  store.reports.remove(report);
+  persist();
+  report = null;
+ }
+
+ @Override protected void onSaveInstanceState(Bundle state) {
+  if (report != null) state.putString("report", report.id);
+  super.onSaveInstanceState(state);
+ }
+
+ void importSelected(Intent data) {
+  if (report == null) { home(); return; }
+  java.util.ArrayList<android.net.Uri> uris = new java.util.ArrayList<>();
+  if (data.getClipData() != null) {
+   for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+  } else if (data.getData() != null) uris.add(data.getData());
+  if (uris.isEmpty()) { home(); return; }
+  message("Importing photos…");
+  ReportStore.Report current = report;
+  new Thread(() -> {
+   try {
+    for (android.net.Uri uri : uris) {
+     String file = "photo_" + java.util.UUID.randomUUID() + ".jpg";
+     try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.OutputStream out = openFileOutput(file, 0)) {
+      if (in == null) throw new java.io.IOException();
+      byte[] b = new byte[16384]; int n;
+      while ((n = in.read(b)) != -1) out.write(b, 0, n);
+     }
+     ReportStore.Photo photo = new ReportStore.Photo(file, "", 0, 0, 1, 1);
+     photo.source = file;
+     current.photos.add(photo);
+    }
+    store.save();
+    runOnUiThread(() -> review(0));
+   } catch (Exception e) {
+    runOnUiThread(() -> { message("Could not import those photos."); home(); });
+   }
+  }).start();
+ }
+
+ void compressPickedPdf(android.net.Uri uri) {
+  String source = "compress_src.pdf";
+  try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.OutputStream out = openFileOutput(source, 0)) {
+   if (in == null) throw new java.io.IOException();
+   byte[] b = new byte[16384]; int n;
+   while ((n = in.read(b)) != -1) out.write(b, 0, n);
+  } catch (Exception e) { message("Could not open that PDF."); home(); return; }
+  ExportSheet.show(this, preset -> {
+   message("Compressing " + ExportPreset.label(preset) + " PDF…");
+   new Thread(() -> {
+    try {
+     File pdf = PdfCompress.compress(this, new File(getFilesDir(), source), preset);
+     runOnUiThread(() -> sharePdf(pdf.getName()));
+    } catch (Exception e) {
+     runOnUiThread(() -> message("Could not compress that PDF."));
+    }
+   }).start();
+  });
+ }
+
+ void message(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 }
