@@ -405,7 +405,7 @@ public class MainActivity extends Activity {
   }
   if (request == IMPORT) {
    if (result == RESULT_OK && data != null) importSelected(data);
-   else home();
+   else { discardEmptyReport(); home(); }
    return;
   }
   if (request == COMPRESS_PDF) {
@@ -414,7 +414,15 @@ public class MainActivity extends Activity {
    return;
   }
   if (report != null) report = store.find(report.id);
+  discardEmptyReport();
   home();
+ }
+
+ void discardEmptyReport() {
+  if (report == null || !report.photos.isEmpty()) return;
+  store.reports.remove(report);
+  persist();
+  report = null;
  }
 
  @Override protected void onSaveInstanceState(Bundle state) {

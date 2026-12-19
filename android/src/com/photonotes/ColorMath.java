@@ -60,13 +60,26 @@ final class ColorMath {
  }
 
  static int ringColor(float nx, float ny) {
+  return ringPick(nx, ny, 0xFFFF0000);
+ }
+
+ static int ringPick(float nx, float ny, int current) {
   float dx = nx - 0.5f, dy = ny - 0.5f;
   float dist = (float) Math.hypot(dx, dy);
-  if (dist < 0.28f || dist > 0.5f) return 0;
-  float hue = (float) Math.toDegrees(Math.atan2(dy, dx));
-  if (hue < 0) hue += 360f;
-  float sat = Math.max(0.15f, Math.min(1f, (dist - 0.28f) / 0.22f));
-  return hsv(hue, sat, 1f);
+  float[] hsv = rgbToHsv(current == 0 ? 0xFFFF0000 : current);
+  if (dist >= 0.30f && dist <= 0.50f) {
+   float hue = (float) Math.toDegrees(Math.atan2(dy, dx));
+   if (hue < 0) hue += 360f;
+   float sat = Math.max(0.18f, Math.min(1f, (dist - 0.30f) / 0.20f));
+   float value = hsv[2] < 0.12f ? 1f : hsv[2];
+   return hsv(hue, sat, value);
+  }
+  if (dist < 0.28f) {
+   float sat = clamp01((nx - 0.22f) / 0.56f);
+   float value = clamp01(1f - (ny - 0.22f) / 0.56f);
+   return hsv(hsv[0], sat, Math.max(0.08f, value));
+  }
+  return 0;
  }
 
  static int withAlpha(int color, int alpha) {

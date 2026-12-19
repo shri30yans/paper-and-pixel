@@ -70,15 +70,48 @@ final class PageRenderer {
   paint.setColor(stroke.color);
   float strokeWidth = Math.max(2f, stroke.width * min);
   if (InkCodec.PENCIL.equals(stroke.style)) strokeWidth *= 0.92f;
+  if (InkCodec.MARKER.equals(stroke.style)) {
+   drawTapered(canvas, paint, stroke, left, top, width, height, strokeWidth);
+   return;
+  }
   paint.setStrokeWidth(strokeWidth);
-  Path path = new Path();
-  path.moveTo(left + stroke.points.get(0) * width, top + stroke.points.get(1) * height);
-  for (int i = 2; i + 1 < stroke.points.size(); i += 2) path.lineTo(left + stroke.points.get(i) * width, top + stroke.points.get(i + 1) * height);
+  Path path = strokePath(stroke, left, top, width, height, 0f, 0f);
   canvas.drawPath(path, paint);
   if (InkCodec.PENCIL.equals(stroke.style)) {
-   paint.setAlpha(Math.max(40, paint.getAlpha() / 2));
+   int alpha = paint.getAlpha();
+   paint.setAlpha(Math.max(36, alpha / 2));
    paint.setStrokeWidth(Math.max(1.4f, strokeWidth * 0.45f));
    canvas.drawPath(path, paint);
+   paint.setAlpha(Math.max(28, alpha / 3));
+   paint.setStrokeWidth(Math.max(1.1f, strokeWidth * 0.28f));
+   canvas.drawPath(strokePath(stroke, left, top, width, height, strokeWidth * 0.18f, -strokeWidth * 0.12f), paint);
+   canvas.drawPath(strokePath(stroke, left, top, width, height, -strokeWidth * 0.14f, strokeWidth * 0.16f), paint);
+  }
+ }
+
+ private static Path strokePath(InkCodec.Stroke stroke, float left, float top, float width, float height, float ox, float oy) {
+  Path path = new Path();
+  path.moveTo(left + stroke.points.get(0) * width + ox, top + stroke.points.get(1) * height + oy);
+  for (int i = 2; i + 1 < stroke.points.size(); i += 2) {
+   path.lineTo(left + stroke.points.get(i) * width + ox, top + stroke.points.get(i + 1) * height + oy);
+  }
+  return path;
+ }
+
+ private static void drawTapered(Canvas canvas, Paint paint, InkCodec.Stroke stroke, float left, float top, float width, float height, float strokeWidth) {
+  paint.setStrokeCap(Paint.Cap.SQUARE);
+  int last = stroke.points.size() - 2;
+  for (int i = 0; i + 3 < stroke.points.size(); i += 2) {
+   float x1 = left + stroke.points.get(i) * width;
+   float y1 = top + stroke.points.get(i + 1) * height;
+   float x2 = left + stroke.points.get(i + 2) * width;
+   float y2 = top + stroke.points.get(i + 3) * height;
+   float angle = (float) Math.atan2(y2 - y1, x2 - x1);
+   float chisel = 0.58f + 0.42f * Math.abs((float) Math.sin(angle));
+   float t = last <= 0 ? 1f : i / (float) last;
+   float taper = 0.72f + 0.28f * (float) Math.sin(Math.PI * Math.min(1f, t + 0.08f));
+   paint.setStrokeWidth(Math.max(2f, strokeWidth * chisel * taper));
+   canvas.drawLine(x1, y1, x2, y2, paint);
   }
  }
 

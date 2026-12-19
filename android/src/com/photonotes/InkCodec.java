@@ -24,7 +24,7 @@ final class InkCodec {
    s.points.addAll(points);
    return s;
   }
-  boolean flatCap() { return HIGHLIGHTER.equals(style); }
+  boolean flatCap() { return HIGHLIGHTER.equals(style) || MARKER.equals(style); }
  }
 
  static String normalizeStyle(String style) {

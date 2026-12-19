@@ -26,10 +26,10 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private int index;
  private PageCanvas canvas;
  private TextView counter;
- private LinearLayout toolStripBar, textBar, filterBar, markBar, stampBar, markupTray, markupBar, markupPopover, colorSheet;
+ private LinearLayout toolStripBar, textBar, filterBar, markBar, stampBar, markupTray, markupBar, markupPopover, colorSheet, dateChip;
  private View finishBar, toolsHost;
  private Bitmap shown;
- private boolean dateOnStamp;
+ private boolean dateOnStamp, eyedropper;
  private final MarkupUi.State markup = new MarkupUi.State();
  private String inkSnapshot = "";
 
@@ -105,7 +105,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   stampBar.addView(Icons.labeled(this, Icons.PLUS, "New", Color.WHITE, () -> startActivityForResult(new Intent(this, SignatureActivity.class), NEW_SIGN)));
   stampBar.addView(Icons.labeled(this, Icons.CLEAR, "Smaller", Color.WHITE, () -> canvas.resizeSelectedStamp(-0.04f)));
   stampBar.addView(Icons.labeled(this, Icons.PLUS, "Larger", Color.WHITE, () -> canvas.resizeSelectedStamp(0.04f)));
-  stampBar.addView(Icons.labeled(this, Icons.DOC, "Date", Color.WHITE, () -> dateOnStamp = !dateOnStamp));
+  dateChip = Icons.labeled(this, Icons.DOC, "Date", Color.WHITE, this::toggleStampDate);
+  stampBar.addView(dateChip);
   stampBar.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, this::endStamp));
   root.addView(stripHost(stampBar), stripLp());
 
@@ -209,6 +210,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  }
 
  private int canvasMode() {
+  if (eyedropper) return PageCanvas.MODE_EYEDROPPER;
   if (markupTray != null && markupTray.getVisibility() == View.VISIBLE) return PageCanvas.MODE_INK;
   if (textBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_TEXT;
   if (markBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_MARK;
@@ -295,6 +297,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
     markup.opacity = InkCodec.defaultOpacity(markup.style);
     applyMarkupStyle();
    }
+   public void onEyedropper() { startEyedropper(); }
   };
  }
 
@@ -336,10 +339,32 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   colorSheet.setVisibility(show ? View.VISIBLE : View.GONE);
   if (show) markupPopover.setVisibility(View.GONE);
   MarkupUi.refreshColorSheet(colorSheet, markup);
+  MarkupUi.refreshPresets(colorSheet, markup, markupHost());
+ }
+
+ private void startEyedropper() {
+  eyedropper = true;
+  colorSheet.setVisibility(View.GONE);
+  markupPopover.setVisibility(View.GONE);
+  markupTray.setVisibility(View.GONE);
+  canvas.setMode(PageCanvas.MODE_EYEDROPPER);
+ }
+
+ private void finishEyedropper(int color) {
+  eyedropper = false;
+  markup.color = color | 0xFF000000;
+  markup.eraser = false;
+  canvas.setMode(PageCanvas.MODE_INK);
+  applyMarkupStyle();
+  markupTray.setVisibility(View.VISIBLE);
+  colorSheet.setVisibility(View.VISIBLE);
+  MarkupUi.refreshColorSheet(colorSheet, markup);
+  MarkupUi.refreshPresets(colorSheet, markup, markupHost());
  }
 
  private void cancelInk() {
-  photo().ink = inkSnapshot;
+  eyedropper = false;
+  photo().ink = MarkupSession.cancel(inkSnapshot);
   save();
   hideBars();
   showEditorChrome(true);
@@ -422,6 +447,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  }
 
  private void hideBars() {
+  eyedropper = false;
   setStripVisible(textBar, false); setStripVisible(markBar, false); setStripVisible(stampBar, false); setStripVisible(filterBar, false);
   if (markupTray != null) markupTray.setVisibility(View.GONE);
   if (markupBar != null) markupBar.setVisibility(View.GONE);
@@ -431,7 +457,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
 
  private void startInk() {
   persistVisible(); showEditable(); hideBars();
-  inkSnapshot = photo().ink == null ? "" : photo().ink;
+  inkSnapshot = MarkupSession.snapshot(photo().ink);
+  eyedropper = false;
   markup.eraser = false;
   markup.style = InkCodec.PEN;
   markup.width = InkCodec.defaultWidth(InkCodec.PEN);
@@ -442,7 +469,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   markupTray.setVisibility(View.VISIBLE);
   markupBar.setVisibility(View.VISIBLE);
  }
- private void endInk() { persistVisible(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+ private void endInk() { persistVisible(); photo().ink = MarkupSession.done(photo().ink); save(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
  private void startText() {
   persistVisible(); showEditable(); hideBars();
@@ -473,6 +500,15 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private void startStamp() {
   persistVisible(); showEditable(); hideBars();
   canvas.setMode(PageCanvas.MODE_STAMP); setStripVisible(stampBar, true); showEditorChrome(false);
+  paintDateChip();
+ }
+ private void toggleStampDate() { dateOnStamp = !dateOnStamp; paintDateChip(); }
+ private void paintDateChip() {
+  if (dateChip == null) return;
+  dateChip.setBackground(dateOnStamp ? Ui.shape(this, 0x33E5A93B, 12) : null);
+  if (dateChip.getChildCount() > 1 && dateChip.getChildAt(1) instanceof TextView) {
+   ((TextView) dateChip.getChildAt(1)).setText(dateOnStamp ? "Date on" : "Date");
+  }
  }
  private void endStamp() { persistVisible(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
@@ -606,6 +642,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  @Override public void onCaptionMoved() { persistCaption(); }
  @Override public void onMarksChanged() { persistVisible(); }
  @Override public void onStampsChanged() { persistVisible(); }
+ @Override public void onColorSampled(int color) { finishEyedropper(color); }
 
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);

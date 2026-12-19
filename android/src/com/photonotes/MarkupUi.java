@@ -16,7 +16,6 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.util.ArrayList;
 
 final class MarkupUi {
  interface Host {
@@ -26,6 +25,7 @@ final class MarkupUi {
   void onWidth(float width);
   void onOpacity(int opacity);
   void onResetTool();
+  void onEyedropper();
  }
 
  static final class State {
@@ -136,7 +136,7 @@ final class MarkupUi {
   sheet.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 16));
 
   FrameLayout top = new FrameLayout(a);
-  View dropper = Icons.circle(a, Icons.DROPPER, 0xFF3E3E40, Color.WHITE, 36, () -> {});
+  View dropper = Icons.circle(a, Icons.DROPPER, 0xFF3E3E40, Color.WHITE, 36, host::onEyedropper);
   dropper.setContentDescription("Eyedropper");
   top.addView(dropper, new FrameLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36), Gravity.LEFT | Gravity.CENTER_VERTICAL));
   LinearLayout toggle = Ui.row(a);
@@ -182,11 +182,11 @@ final class MarkupUi {
   LinearLayout presets = Ui.column(a);
   presets.setPadding(Ui.dp(a, 14), 0, 0, 0);
   int[] colors = loadPresets(a);
-  presets.addView(presetRow(a, state, host, colors, 0, 5, preview, gridView, ringView, opacity));
-  presets.addView(presetRow(a, state, host, colors, 5, 9, preview, gridView, ringView, opacity));
+  presets.addView(presetRow(a, state, host, colors, 0, 5, preview, gridView, ringView, opacity, sheet));
+  presets.addView(presetRow(a, state, host, colors, 5, 9, preview, gridView, ringView, opacity, sheet));
   bottom.addView(presets, new LinearLayout.LayoutParams(0, -2, 1));
   sheet.addView(bottom);
-  sheet.setTag(new Object[]{gridView, ringView, opacity, preview});
+  sheet.setTag(new Object[]{gridView, ringView, opacity, preview, presets});
   return sheet;
  }
 
@@ -198,7 +198,24 @@ final class MarkupUi {
   if (parts[3] instanceof View) ((View) parts[3]).setBackground(Ui.shape((Activity) sheet.getContext(), state.color | 0xFF000000, 12));
  }
 
- private static LinearLayout presetRow(Activity a, State state, Host host, int[] colors, int from, int to, View preview, View grid, View ring, View opacity) {
+ static void refreshPresets(LinearLayout sheet, State state, Host host) {
+  Object tag = sheet.getTag();
+  if (!(tag instanceof Object[]) || !(sheet.getContext() instanceof Activity)) return;
+  Object[] parts = (Object[]) tag;
+  if (parts.length < 5 || !(parts[4] instanceof LinearLayout)) return;
+  Activity a = (Activity) sheet.getContext();
+  LinearLayout presets = (LinearLayout) parts[4];
+  View preview = (View) parts[3];
+  View grid = (View) parts[0];
+  View ring = (View) parts[1];
+  View opacity = (View) parts[2];
+  presets.removeAllViews();
+  int[] colors = loadPresets(a);
+  presets.addView(presetRow(a, state, host, colors, 0, 5, preview, grid, ring, opacity, sheet));
+  presets.addView(presetRow(a, state, host, colors, 5, 9, preview, grid, ring, opacity, sheet));
+ }
+
+ private static LinearLayout presetRow(Activity a, State state, Host host, int[] colors, int from, int to, View preview, View grid, View ring, View opacity, LinearLayout sheet) {
   LinearLayout row = Ui.row(a);
   row.setPadding(0, Ui.dp(a, 5), 0, Ui.dp(a, 5));
   for (int i = from; i < to && i < colors.length; i++) {
@@ -221,7 +238,7 @@ final class MarkupUi {
    plus.setTextColor(0xFF1C1C1E);
    plus.setBackground(Ui.shape(a, Color.WHITE, 13));
    plus.setContentDescription("Save color");
-   plus.setOnClickListener(v -> savePreset(a, state.color));
+   plus.setOnClickListener(v -> { savePreset(a, state.color); refreshPresets(sheet, state, host); });
    row.addView(plus, new LinearLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26)));
   }
   return row;
@@ -254,24 +271,12 @@ final class MarkupUi {
 
  static int[] loadPresets(Activity a) {
   SharedPreferences prefs = a.getSharedPreferences("markup", 0);
-  String raw = prefs.getString("presets", "");
-  int[] defaults = {0xFFE53935, 0xFFFF9800, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5, 0xFF8E24AA, 0xFF111111, 0xFF636366, 0xFFFFFFFF};
-  if (raw == null || raw.trim().isEmpty()) return defaults;
-  String[] parts = raw.split(",");
-  ArrayList<Integer> out = new ArrayList<>();
-  for (String part : parts) try { out.add((int) Long.parseLong(part.trim())); } catch (Exception ignored) {}
-  if (out.size() < 9) return defaults;
-  int[] colors = new int[Math.min(9, out.size())];
-  for (int i = 0; i < colors.length; i++) colors[i] = out.get(i);
-  return colors;
+  return MarkupPresets.parse(prefs.getString("presets", ""));
  }
 
  static void savePreset(Activity a, int color) {
-  int[] current = loadPresets(a);
-  StringBuilder out = new StringBuilder();
-  out.append(color | 0xFF000000);
-  for (int i = 0; i < current.length - 1; i++) out.append(',').append(current[i]);
-  a.getSharedPreferences("markup", 0).edit().putString("presets", out.toString()).apply();
+  int[] next = MarkupPresets.insert(loadPresets(a), color);
+  a.getSharedPreferences("markup", 0).edit().putString("presets", MarkupPresets.encode(next)).apply();
  }
 
  static final class PenView extends View {
@@ -432,11 +437,19 @@ final class MarkupUi {
     path.lineTo(x, y + wave);
    }
    paint.setStyle(Paint.Style.STROKE);
-   paint.setStrokeCap(InkCodec.HIGHLIGHTER.equals(state.style) ? Paint.Cap.SQUARE : Paint.Cap.ROUND);
+   paint.setStrokeCap(InkCodec.HIGHLIGHTER.equals(state.style) || InkCodec.MARKER.equals(state.style) ? Paint.Cap.SQUARE : Paint.Cap.ROUND);
    paint.setStrokeJoin(Paint.Join.ROUND);
    paint.setColor(state.ink());
-   paint.setStrokeWidth(Math.max(3f, state.width * Math.min(getWidth(), getHeight()) * 7f));
+   float width = Math.max(3f, state.width * Math.min(getWidth(), getHeight()) * 7f);
+   if (InkCodec.PENCIL.equals(state.style)) width *= 0.86f;
+   if (InkCodec.MARKER.equals(state.style)) width *= 1.18f;
+   paint.setStrokeWidth(width);
    c.drawPath(path, paint);
+   if (InkCodec.PENCIL.equals(state.style)) {
+    paint.setAlpha(Math.max(40, paint.getAlpha() / 2));
+    paint.setStrokeWidth(Math.max(1.6f, width * 0.42f));
+    c.drawPath(path, paint);
+   }
   }
  }
 
@@ -551,13 +564,28 @@ final class MarkupUi {
    paint.setStrokeWidth(r * 0.28f);
    c.drawCircle(cx, cy, r * 0.72f, paint);
    paint.setShader(null);
+   float[] hsv = ColorMath.rgbToHsv(state.color);
+   float inner = r * 0.52f;
+   float left = cx - inner, top = cy - inner, right = cx + inner, bottom = cy + inner;
    paint.setStyle(Paint.Style.FILL);
-   paint.setColor(state.color | 0xFF000000);
-   c.drawCircle(cx, cy, r * 0.28f, paint);
+   paint.setShader(new LinearGradient(left, cy, right, cy, 0xFFFFFFFF, ColorMath.hsv(hsv[0], 1f, 1f), Shader.TileMode.CLAMP));
+   c.drawRoundRect(new RectF(left, top, right, bottom), 12, 12, paint);
+   paint.setShader(new LinearGradient(cx, top, cx, bottom, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
+   c.drawRoundRect(new RectF(left, top, right, bottom), 12, 12, paint);
+   paint.setShader(null);
+   paint.setStyle(Paint.Style.STROKE);
+   paint.setStrokeWidth(3f);
+   paint.setColor(Color.WHITE);
+   float sx = left + hsv[1] * (right - left);
+   float sy = top + (1f - hsv[2]) * (bottom - top);
+   c.drawCircle(sx, sy, 8f, paint);
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
    if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
-    int color = ColorMath.ringColor(e.getX() / Math.max(1, getWidth()), e.getY() / Math.max(1, getHeight()));
+    float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.max(1f, Math.min(cx, cy) - 4);
+    float nx = 0.5f + (e.getX() - cx) / (2f * r);
+    float ny = 0.5f + (e.getY() - cy) / (2f * r);
+    int color = ColorMath.ringPick(nx, ny, state.color);
     if (color != 0) { state.color = color; host.onColor(state.ink()); invalidate(); }
     return true;
    }

@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -20,12 +21,17 @@ final class PageCanvas extends View {
   void onCaptionMoved();
   void onMarksChanged();
   void onStampsChanged();
+  void onColorSampled(int color);
  }
 
- static final int MODE_VIEW = 0, MODE_INK = 1, MODE_TEXT = 2, MODE_MARK = 3, MODE_STAMP = 4;
+ static final int MODE_VIEW = 0, MODE_INK = 1, MODE_TEXT = 2, MODE_MARK = 3, MODE_STAMP = 4, MODE_EYEDROPPER = 5;
 
- private Bitmap page;
+ private Bitmap page, sampleCache;
  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+ private final InkHistory history = new InkHistory();
+ private boolean sampling, eraseGesture, eraseChanged;
+ private float sampleX, sampleY;
+ private int sampledColor = 0xFFE53935;
  private final RectF image = new RectF();
  private final ArrayList<InkCodec.Stroke> strokes = new ArrayList<>();
  private final ArrayList<MarkCodec.Mark> marks = new ArrayList<>();
@@ -82,6 +88,7 @@ final class PageCanvas extends View {
  void setPage(Bitmap bitmap) {
   Bitmaps.replace(page, bitmap);
   page = bitmap;
+  rebuildSample();
   requestLayout();
   invalidate();
  }
@@ -93,7 +100,9 @@ final class PageCanvas extends View {
 
  void setStrokes(ArrayList<InkCodec.Stroke> next) {
   strokes.clear();
+  history.clear();
   if (next != null) for (InkCodec.Stroke s : next) strokes.add(s.copy());
+  rebuildSample();
   invalidate();
  }
  ArrayList<InkCodec.Stroke> strokes() {
@@ -103,9 +112,23 @@ final class PageCanvas extends View {
  }
  void undo() {
   if (mode == MODE_MARK && !marks.isEmpty()) { marks.remove(marks.size() - 1); invalidate(); if (listener != null) listener.onMarksChanged(); return; }
-  if (!strokes.isEmpty()) { strokes.remove(strokes.size() - 1); invalidate(); if (listener != null) listener.onInkChanged(); }
+  ArrayList<InkCodec.Stroke> previous = history.undo();
+  if (previous != null) {
+   strokes.clear();
+   strokes.addAll(previous);
+   rebuildSample();
+   invalidate();
+   if (listener != null) listener.onInkChanged();
+   return;
+  }
+  if (!strokes.isEmpty()) {
+   strokes.remove(strokes.size() - 1);
+   rebuildSample();
+   invalidate();
+   if (listener != null) listener.onInkChanged();
+  }
  }
- void clearInk() { strokes.clear(); invalidate(); if (listener != null) listener.onInkChanged(); }
+ void clearInk() { history.push(strokes); strokes.clear(); rebuildSample(); invalidate(); if (listener != null) listener.onInkChanged(); }
 
  void setMarks(ArrayList<MarkCodec.Mark> next) {
   marks.clear();
@@ -194,6 +217,7 @@ final class PageCanvas extends View {
   drawLiveStamps(c);
   drawLiveCaption(c);
   c.restore();
+  if (mode == MODE_EYEDROPPER && sampling) drawLoupe(c);
  }
 
  private void drawLiveInk(Canvas c) {
@@ -246,6 +270,8 @@ final class PageCanvas extends View {
  @Override protected void onDetachedFromWindow() {
   for (Bitmap bitmap : stampCache.values()) Bitmaps.recycle(bitmap);
   stampCache.clear();
+  Bitmaps.recycle(sampleCache);
+  sampleCache = null;
   super.onDetachedFromWindow();
  }
 
@@ -280,6 +306,7 @@ final class PageCanvas extends View {
   float[] n = toNorm(e.getX(), e.getY());
   float nx = n[0], ny = n[1];
   if (mode == MODE_INK) return inkTouch(e, nx, ny);
+  if (mode == MODE_EYEDROPPER) return eyedropperTouch(e, nx, ny);
   if (mode == MODE_TEXT) return textTouch(e, nx, ny);
   if (mode == MODE_MARK) return markTouch(e, nx, ny);
   if (mode == MODE_STAMP) return stampTouch(e, nx, ny);
@@ -304,7 +331,11 @@ final class PageCanvas extends View {
    return true;
   }
   if ((e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) && current != null) {
-   if (current.points.size() >= 4) strokes.add(current);
+   if (current.points.size() >= 4) {
+    history.push(strokes);
+    strokes.add(current);
+    rebuildSample();
+   }
    current = null; invalidate();
    if (listener != null) listener.onInkChanged();
    performClick();
@@ -314,18 +345,101 @@ final class PageCanvas extends View {
  }
 
  private boolean eraseTouch(MotionEvent e, float nx, float ny) {
+  if (e.getAction() == MotionEvent.ACTION_DOWN) {
+   history.push(strokes);
+   eraseGesture = true;
+   eraseChanged = false;
+  }
   if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
    ArrayList<InkCodec.Stroke> next = InkCodec.eraseNear(strokes, QuadMath.clamp(nx), QuadMath.clamp(ny), Math.max(0.018f, inkWidth * 1.6f));
    if (next.size() != strokes.size()) {
     strokes.clear();
     strokes.addAll(next);
+    eraseChanged = true;
+    rebuildSample();
     invalidate();
     if (listener != null) listener.onInkChanged();
    }
    return true;
   }
-  if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) performClick();
+  if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+   if (eraseGesture && !eraseChanged) history.dropLast();
+   eraseGesture = false;
+   performClick();
+  }
   return true;
+ }
+
+ private boolean eyedropperTouch(MotionEvent e, float nx, float ny) {
+  if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
+   sampling = true;
+   sampleX = e.getX();
+   sampleY = e.getY();
+   sampledColor = sampleAt(nx, ny);
+   invalidate();
+   return true;
+  }
+  if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+   sampledColor = sampleAt(nx, ny);
+   sampling = false;
+   invalidate();
+   if (listener != null) listener.onColorSampled(sampledColor);
+   performClick();
+   return true;
+  }
+  return true;
+ }
+
+ private int sampleAt(float nx, float ny) {
+  Bitmap src = sampleCache != null ? sampleCache : page;
+  if (src == null || src.isRecycled()) return sampledColor;
+  int x = EyedropperMath.clampIndex(nx, src.getWidth());
+  int y = EyedropperMath.clampIndex(ny, src.getHeight());
+  return EyedropperMath.sampleArgb(src.getPixel(x, y));
+ }
+
+ private void rebuildSample() {
+  Bitmaps.recycle(sampleCache);
+  sampleCache = null;
+  if (page == null || page.isRecycled()) return;
+  sampleCache = page.copy(Bitmap.Config.ARGB_8888, true);
+  if (sampleCache != null) PageRenderer.drawInk(sampleCache, strokes);
+ }
+
+ private void drawLoupe(Canvas c) {
+  float radius = Math.max(48f, Math.min(getWidth(), getHeight()) * 0.09f);
+  float cx = sampleX;
+  float cy = sampleY - radius - 28f;
+  if (cy - radius < 8f) cy = sampleY + radius + 28f;
+  cx = Math.max(radius + 8f, Math.min(getWidth() - radius - 8f, cx));
+  Path clip = new Path();
+  clip.addCircle(cx, cy, radius - 6f, Path.Direction.CW);
+  c.save();
+  c.clipPath(clip);
+  c.drawColor(Color.BLACK);
+  Bitmap src = sampleCache != null ? sampleCache : page;
+  if (src != null && !src.isRecycled()) {
+   float[] n = toNorm(sampleX, sampleY);
+   float px = EyedropperMath.clampIndex(n[0], src.getWidth());
+   float py = EyedropperMath.clampIndex(n[1], src.getHeight());
+   float zoom = 3.2f;
+   float srcR = radius / zoom;
+   android.graphics.Rect srcRect = new android.graphics.Rect(
+     Math.max(0, Math.round(px - srcR)), Math.max(0, Math.round(py - srcR)),
+     Math.min(src.getWidth(), Math.round(px + srcR)), Math.min(src.getHeight(), Math.round(py + srcR)));
+   c.drawBitmap(src, srcRect, new RectF(cx - radius, cy - radius, cx + radius, cy + radius), paint);
+  }
+  c.restore();
+  paint.setStyle(Paint.Style.STROKE);
+  paint.setStrokeWidth(8f);
+  paint.setColor(sampledColor);
+  c.drawCircle(cx, cy, radius - 2f, paint);
+  paint.setStrokeWidth(2f);
+  paint.setColor(Color.WHITE);
+  c.drawCircle(cx, cy, radius - 6f, paint);
+  c.drawLine(cx - 10f, cy, cx + 10f, cy, paint);
+  c.drawLine(cx, cy - 10f, cx, cy + 10f, paint);
+  paint.setStyle(Paint.Style.FILL);
  }
 
  private boolean textTouch(MotionEvent e, float nx, float ny) {
