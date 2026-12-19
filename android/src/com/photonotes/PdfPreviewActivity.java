@@ -11,8 +11,6 @@ import android.os.ParcelFileDescriptor;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
@@ -41,9 +39,10 @@ public class PdfPreviewActivity extends Activity {
   Ui.darkBars(this, root);
 
   image = new ZoomImageView(this);
+  image.setPageSwipeListener(delta -> showPage(page + delta));
   FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-1, -1);
   ip.topMargin = Ui.dp(this, 64);
-  ip.bottomMargin = Ui.dp(this, 96);
+  ip.bottomMargin = Ui.dp(this, 88);
   root.addView(image, ip);
 
   View back = Icons.button(this, Icons.BACK, Color.WHITE, 44, this::finish);
@@ -56,27 +55,16 @@ public class PdfPreviewActivity extends Activity {
   lp.topMargin = Ui.dp(this, 16);
   root.addView(pageLabel, lp);
 
-  View share = Icons.button(this, Icons.SHARE, Color.WHITE, 44, this::share);
-  FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.RIGHT);
-  sp.setMargins(0, Ui.dp(this, 10), Ui.dp(this, 8), 0);
-  root.addView(share, sp);
-  share.setContentDescription("Share PDF");
-
-  LinearLayout nav = Ui.row(this);
-  nav.setGravity(Gravity.CENTER);
-  nav.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 16));
-  FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-  root.addView(nav, np);
-  nav.addView(Icons.labeled(this, Icons.BACK, "Previous", Color.WHITE, () -> showPage(page - 1)), Ui.weight(1));
   View shareCta = Ui.cta(this, "Share PDF", this::share);
-  nav.addView(shareCta, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1.4f));
-  nav.addView(Icons.labeled(this, Icons.NEXT, "Next", Color.WHITE, () -> showPage(page + 1)), Ui.weight(1));
+  FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 52), Gravity.BOTTOM);
+  sp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
+  root.addView(shareCta, sp);
 
   showPage(state == null ? 0 : state.getInt("page", 0));
  }
 
  void showPage(int number) {
-  if (number < 0 || number >= renderer.getPageCount()) return;
+  if (renderer == null || number < 0 || number >= renderer.getPageCount()) return;
   page = number;
   try (PdfRenderer.Page p = renderer.openPage(page)) {
    float scale = 1684f / Math.max(p.getWidth(), p.getHeight());
@@ -101,8 +89,10 @@ public class PdfPreviewActivity extends Activity {
  @Override protected void onSaveInstanceState(Bundle b) { b.putInt("page", page); super.onSaveInstanceState(b); }
 
  @Override protected void onDestroy() {
-  if (renderer != null) renderer.close();
+  if (image != null) image.setImageBitmap(null);
+  if (renderer != null) { renderer.close(); renderer = null; }
   try { if (fd != null) fd.close(); } catch (Exception ignored) {}
+  fd = null;
   Bitmaps.recycle(current);
   current = null;
   super.onDestroy();
