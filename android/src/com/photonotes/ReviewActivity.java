@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -16,17 +17,20 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.util.ArrayList;
 
 public class ReviewActivity extends Activity implements PageCanvas.Listener {
- private static final int SCAN = 7, REORDER = 8, CAMERA = 9;
+ private static final int SCAN = 7, REORDER = 8, CAMERA = 9, SIGN = 10, NEW_SIGN = 11;
  private ReportStore store;
  private ReportStore.Report report;
  private int index;
  private PageCanvas canvas;
  private TextView counter;
- private LinearLayout rail, inkBar, textBar, filterBar;
+ private LinearLayout rail, inkBar, textBar, filterBar, markBar, stampBar;
  private boolean railOpen = true;
  private Bitmap shown;
+ private int currentInkColor = 0xFFE53935;
+ private boolean dateOnStamp;
 
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
@@ -62,6 +66,11 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   ctp.topMargin = Ui.dp(this, 16);
   root.addView(counter, ctp);
 
+  View settings = Icons.button(this, Icons.SETTINGS, Color.WHITE, 44, this::documentOptions);
+  FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.RIGHT);
+  sp.setMargins(0, Ui.dp(this, 10), Ui.dp(this, 8), 0);
+  root.addView(settings, sp);
+
   rail = Ui.column(this);
   rail.setBackground(Ui.shape(this, Ui.RAIL, 18));
   rail.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6));
@@ -95,6 +104,24 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   textBar.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, this::endText));
   root.addView(textBar, stripLp());
 
+  markBar = toolStrip();
+  markBar.addView(Icons.labeled(this, Icons.MARK, "Arrow", Color.WHITE, () -> canvas.setMarkType("arrow")));
+  markBar.addView(Icons.labeled(this, Icons.MARK, "Circle", Color.WHITE, () -> canvas.setMarkType("circle")));
+  markBar.addView(Icons.labeled(this, Icons.MARK, "Rect", Color.WHITE, () -> canvas.setMarkType("rect")));
+  markBar.addView(Icons.labeled(this, Icons.MARK, "123", Color.WHITE, () -> canvas.setMarkType("marker")));
+  markBar.addView(Icons.labeled(this, Icons.UNDO, "Undo", Color.WHITE, () -> canvas.undo()));
+  markBar.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, this::endMark));
+  root.addView(markBar, stripLp());
+
+  stampBar = toolStrip();
+  stampBar.addView(Icons.labeled(this, Icons.SIGN, "Vault", Color.WHITE, this::pickSignature));
+  stampBar.addView(Icons.labeled(this, Icons.PLUS, "New", Color.WHITE, () -> startActivityForResult(new Intent(this, SignatureActivity.class), NEW_SIGN)));
+  stampBar.addView(Icons.labeled(this, Icons.CLEAR, "Smaller", Color.WHITE, () -> canvas.resizeSelectedStamp(-0.04f)));
+  stampBar.addView(Icons.labeled(this, Icons.PLUS, "Larger", Color.WHITE, () -> canvas.resizeSelectedStamp(0.04f)));
+  stampBar.addView(Icons.labeled(this, Icons.DOC, "Date", Color.WHITE, () -> dateOnStamp = !dateOnStamp));
+  stampBar.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, this::endStamp));
+  root.addView(stampBar, stripLp());
+
   filterBar = toolStrip();
   filterBar.addView(filterChip("Original", "original"));
   filterBar.addView(filterChip("Document", "document"));
@@ -105,22 +132,20 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
 
   LinearLayout bottom = Ui.column(this);
   bottom.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 14));
-  FrameLayout.LayoutParams bot = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-  root.addView(bottom, bot);
+  root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
   LinearLayout tools = Ui.row(this);
   tools.setGravity(Gravity.CENTER);
   bottom.addView(tools, new LinearLayout.LayoutParams(-1, Ui.dp(this, 64)));
   tools.addView(Icons.labeled(this, Icons.FILTERS, "Filters", Color.WHITE, this::openFilters), Ui.weight(1));
   tools.addView(Icons.labeled(this, Icons.REORDER, "Reorder", Color.WHITE, this::reorder), Ui.weight(1));
   tools.addView(Icons.labeled(this, Icons.ADD, "Add", Color.WHITE, this::addPage), Ui.weight(1));
-  View finish = Ui.cta(this, "✓  Finish", this::finishDoc);
-  bottom.addView(finish, new LinearLayout.LayoutParams(-1, Ui.dp(this, 52)));
+  bottom.addView(Ui.cta(this, "✓  Finish", this::finishDoc), new LinearLayout.LayoutParams(-1, Ui.dp(this, 52)));
 
   canvas.setOnTouchListener((v, e) -> {
    if (canvasMode() != PageCanvas.MODE_VIEW) return false;
-   if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
-    if (e.getX() < canvas.getWidth() * 0.22f) move(-1);
-    else if (e.getX() > canvas.getWidth() * 0.78f) move(1);
+   if (e.getAction() == android.view.MotionEvent.ACTION_UP && e.getPointerCount() == 1) {
+    if (e.getX() < canvas.getWidth() * 0.18f) move(-1);
+    else if (e.getX() > canvas.getWidth() * 0.82f) move(1);
    }
    return false;
   });
@@ -129,6 +154,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private int canvasMode() {
   if (inkBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_INK;
   if (textBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_TEXT;
+  if (markBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_MARK;
+  if (stampBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_STAMP;
   return PageCanvas.MODE_VIEW;
  }
 
@@ -146,8 +173,6 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   bar.setGravity(Gravity.CENTER_VERTICAL);
   return bar;
  }
-
- private int currentInkColor = 0xFFE53935;
 
  private View swatch(int color) {
   View v = new View(this);
@@ -186,6 +211,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
    rail.addView(Icons.railItem(this, Icons.CROP, "Crop", this::crop));
    rail.addView(Icons.railItem(this, Icons.INK, "Ink", this::startInk));
    rail.addView(Icons.railItem(this, Icons.TEXT, "Text", this::startText));
+   rail.addView(Icons.railItem(this, Icons.MARK, "Mark", this::startMark));
+   rail.addView(Icons.railItem(this, Icons.SIGN, "Sign", this::startStamp));
    rail.addView(Icons.railItem(this, Icons.ROTATE, "Rotate", this::rotate));
    rail.addView(Icons.railItem(this, Icons.DELETE, "Delete", this::deletePage));
   }
@@ -194,30 +221,17 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
 
  private ReportStore.Photo photo() { return report.photos.get(index); }
 
- private void showPage() {
-  if (report.photos.isEmpty()) { leave(); return; }
-  index = Math.max(0, Math.min(index, report.photos.size() - 1));
-  ReportStore.Photo p = photo();
-  Bitmap next = PageRenderer.compose(this, p, 1600);
-  canvas.setPage(next);
-  if (shown != null && shown != next) shown.recycle();
-  shown = next;
-  canvas.setStrokes(new java.util.ArrayList<>()); // already burned into compose preview? Wait - compose draws ink. For editing we should show un-inked page.
-  canvas.setCaption("", p.captionX, p.captionY, p.captionSize, p.captionColor);
-  counter.setText((index + 1) + "/" + report.photos.size());
-  canvas.setMode(PageCanvas.MODE_VIEW);
- }
-
  private void showEditable() {
   ReportStore.Photo p = photo();
   ReportStore.Photo bare = p.copy();
-  bare.ink = "";
-  bare.caption = "";
-  Bitmap next = PageRenderer.compose(this, bare, 1600);
+  bare.ink = ""; bare.caption = ""; bare.marks = ""; bare.stamps = "";
+  Bitmap next = PageRenderer.compose(this, bare, 1600, report.dateStamp);
   canvas.setPage(next);
   if (shown != null && shown != next) shown.recycle();
   shown = next;
   canvas.setStrokes(InkCodec.decode(p.ink));
+  canvas.setMarks(MarkCodec.decode(p.marks));
+  canvas.setStamps(StampCodec.decode(p.stamps));
   canvas.setCaption(p.caption, p.captionX, p.captionY, p.captionSize, p.captionColor);
   counter.setText((index + 1) + "/" + report.photos.size());
  }
@@ -234,6 +248,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (report == null || report.photos.isEmpty()) return;
   ReportStore.Photo p = photo();
   p.ink = InkCodec.encode(canvas.strokes());
+  p.marks = MarkCodec.encode(canvas.marks());
+  p.stamps = StampCodec.encode(canvas.stamps());
   p.caption = canvas.caption();
   p.captionX = canvas.captionX();
   p.captionY = canvas.captionY();
@@ -256,63 +272,63 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   startActivityForResult(i, SCAN);
  }
 
- private void startInk() {
-  persistVisible();
-  showEditable();
-  canvas.setMode(PageCanvas.MODE_INK);
-  canvas.setInkStyle(currentInkColor, 0.012f);
-  inkBar.setVisibility(View.VISIBLE);
-  rail.setVisibility(View.GONE);
+ private void hideBars() {
+  inkBar.setVisibility(View.GONE); textBar.setVisibility(View.GONE); markBar.setVisibility(View.GONE); stampBar.setVisibility(View.GONE); filterBar.setVisibility(View.GONE);
  }
 
- private void endInk() {
-  persistVisible();
-  inkBar.setVisibility(View.GONE);
-  rail.setVisibility(View.VISIBLE);
-  canvas.setMode(PageCanvas.MODE_VIEW);
-  showEditable();
+ private void startInk() {
+  persistVisible(); showEditable(); hideBars();
+  canvas.setMode(PageCanvas.MODE_INK); canvas.setInkStyle(currentInkColor, 0.012f);
+  inkBar.setVisibility(View.VISIBLE); rail.setVisibility(View.GONE);
  }
+ private void endInk() { persistVisible(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
  private void startText() {
-  persistVisible();
-  showEditable();
+  persistVisible(); showEditable(); hideBars();
   if (photo().caption.trim().isEmpty()) editCaption();
-  canvas.setMode(PageCanvas.MODE_TEXT);
-  textBar.setVisibility(View.VISIBLE);
-  rail.setVisibility(View.GONE);
+  canvas.setMode(PageCanvas.MODE_TEXT); textBar.setVisibility(View.VISIBLE); rail.setVisibility(View.GONE);
  }
-
  private void editCaption() {
   EditText input = new EditText(this);
   input.setText(canvas.caption());
   input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
   new AlertDialog.Builder(this).setTitle("Caption").setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
-   canvas.setCaptionText(input.getText().toString());
-   persistCaption();
+   canvas.setCaptionText(input.getText().toString()); persistCaption();
   }).show();
  }
-
  private void persistCaption() {
-  photo().caption = canvas.caption();
-  photo().captionX = canvas.captionX();
-  photo().captionY = canvas.captionY();
-  photo().captionSize = canvas.captionSize();
-  photo().captionColor = canvas.captionColor();
-  save();
+  photo().caption = canvas.caption(); photo().captionX = canvas.captionX(); photo().captionY = canvas.captionY();
+  photo().captionSize = canvas.captionSize(); photo().captionColor = canvas.captionColor(); save();
  }
+ private void endText() { persistCaption(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
- private void endText() {
-  persistCaption();
-  textBar.setVisibility(View.GONE);
-  rail.setVisibility(View.VISIBLE);
-  canvas.setMode(PageCanvas.MODE_VIEW);
-  showEditable();
+ private void startMark() {
+  persistVisible(); showEditable(); hideBars();
+  canvas.setMode(PageCanvas.MODE_MARK); canvas.setMarkType("arrow"); canvas.setInkStyle(currentInkColor, 0.012f);
+  markBar.setVisibility(View.VISIBLE); rail.setVisibility(View.GONE);
+ }
+ private void endMark() { persistVisible(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+
+ private void startStamp() {
+  persistVisible(); showEditable(); hideBars();
+  canvas.setMode(PageCanvas.MODE_STAMP); stampBar.setVisibility(View.VISIBLE); rail.setVisibility(View.GONE);
+ }
+ private void endStamp() { persistVisible(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+
+ private void pickSignature() {
+  ArrayList<String> files = new SignatureStore(this).list();
+  if (files.isEmpty()) { startActivityForResult(new Intent(this, SignatureActivity.class), NEW_SIGN); return; }
+  String[] labels = new String[files.size()];
+  for (int i = 0; i < files.size(); i++) labels[i] = "Signature " + (i + 1);
+  new AlertDialog.Builder(this).setTitle("Saved signatures").setItems(labels, (d, which) -> canvas.addStamp(files.get(which), dateOnStamp)).show();
  }
 
  private void rotate() {
   persistVisible();
   ReportStore.Photo p = photo();
   p.ink = InkCodec.encode(InkCodec.rotate(InkCodec.decode(p.ink), 90));
+  p.marks = MarkCodec.encode(MarkCodec.rotate(MarkCodec.decode(p.marks), 90));
+  p.stamps = StampCodec.encode(StampCodec.rotate(StampCodec.decode(p.stamps), 90));
   float[] cap = CaptionMath.rotate(p.captionX, p.captionY, 90);
   p.captionX = cap[0]; p.captionY = cap[1];
   p.rotation = (p.rotation + 90) % 360;
@@ -337,17 +353,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (p.source != null && !p.source.equals(p.file)) new File(getFilesDir(), p.source).delete();
  }
 
- private void openFilters() {
-  persistVisible();
-  filterBar.setVisibility(View.VISIBLE);
-  rail.setVisibility(View.GONE);
- }
-
- private void applyFilter(String filter) {
-  photo().filter = filter;
-  save();
-  showEditable();
- }
+ private void openFilters() { persistVisible(); hideBars(); filterBar.setVisibility(View.VISIBLE); rail.setVisibility(View.GONE); }
+ private void applyFilter(String filter) { photo().filter = filter; save(); showEditable(); }
 
  private void reorder() {
   persistVisible();
@@ -364,29 +371,85 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   startActivityForResult(i, CAMERA);
  }
 
- private void finishDoc() {
+ private void documentOptions() {
   persistVisible();
-  try {
-   File pdf = PdfBuilder.create(this, report);
-   Intent preview = new Intent(this, PdfPreviewActivity.class);
-   preview.putExtra("file", pdf.getName());
-   startActivity(preview);
-   Intent data = new Intent();
-   data.putExtra("finished", true);
-   setResult(RESULT_OK, data);
-  } catch (Exception e) {
-   Toast.makeText(this, "Could not prepare PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
-  }
+  LinearLayout box = Ui.column(this);
+  box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), Ui.dp(this, 8));
+  CheckBox cover = new CheckBox(this); cover.setText("Cover page"); cover.setChecked(report.includeCover);
+  EditText title = field("Cover title", report.coverTitle);
+  EditText place = field("Project or address", report.coverPlace);
+  EditText author = field("Author", report.coverAuthor);
+  EditText date = field("Date", report.coverDate);
+  CheckBox numbers = new CheckBox(this); numbers.setText("Page numbers"); numbers.setChecked(report.pageNumbers);
+  CheckBox stamps = new CheckBox(this); stamps.setText("Date stamp on photos"); stamps.setChecked(report.dateStamp);
+  TextView layout = Ui.text(this, "Layout: " + (report.layout == 1 ? "1-up" : report.layout + "-up") + "  (tap to change)", 14, true);
+  layout.setOnClickListener(v -> { report.layout = report.layout == 1 ? 2 : report.layout == 2 ? 4 : 1; layout.setText("Layout: " + (report.layout == 1 ? "1-up" : report.layout + "-up") + "  (tap to change)"); });
+  EditText divider = field("Section divider after this page", "");
+  box.addView(cover); box.addView(title); box.addView(place); box.addView(author); box.addView(date);
+  box.addView(numbers); box.addView(stamps); box.addView(layout); box.addView(divider);
+  new AlertDialog.Builder(this).setTitle("Document options").setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+   report.includeCover = cover.isChecked();
+   report.coverTitle = title.getText().toString();
+   report.coverPlace = place.getText().toString();
+   report.coverAuthor = author.getText().toString();
+   report.coverDate = date.getText().toString();
+   report.pageNumbers = numbers.isChecked();
+   report.dateStamp = stamps.isChecked();
+   String section = divider.getText().toString().trim();
+   if (!section.isEmpty()) report.dividers = (report.dividers == null || report.dividers.isEmpty() ? "" : report.dividers + "|") + (index + 1) + ":" + section.replace("|", " ").replace(":", " ");
+   save();
+   showEditable();
+  }).show();
  }
 
- private void leave() {
-  persistVisible();
-  setResult(RESULT_OK);
-  finish();
+ private EditText field(String hint, String value) {
+  EditText e = new EditText(this); e.setHint(hint); e.setText(value == null ? "" : value); e.setSingleLine(); return e;
  }
+
+ private void finishDoc() {
+  persistVisible();
+  String[] labels = {"Original", "Email", "Under 2 MB", "Smallest"};
+  String[] values = {ExportPreset.ORIGINAL, ExportPreset.EMAIL, ExportPreset.UNDER_2MB, ExportPreset.SMALLEST};
+  new AlertDialog.Builder(this).setTitle("Export size").setItems(labels, (d, which) -> exportWith(values[which])).show();
+ }
+
+ private void exportWith(String preset) {
+  report.exportPreset = preset;
+  save();
+  Toast.makeText(this, "Preparing " + ExportPreset.label(preset) + " PDF…", Toast.LENGTH_SHORT).show();
+  new Thread(() -> {
+   try {
+    File pdf = PdfBuilder.create(this, report);
+    runOnUiThread(() -> {
+     new AlertDialog.Builder(this).setTitle("PDF ready").setMessage(ExportPreset.label(preset) + " · " + ExportPreset.formatSize(pdf.length())).setNegativeButton("Share", (d, w) -> share(pdf)).setPositiveButton("Preview", (d, w) -> {
+      Intent preview = new Intent(this, PdfPreviewActivity.class);
+      preview.putExtra("file", pdf.getName());
+      startActivity(preview);
+     }).show();
+     Intent data = new Intent();
+     data.putExtra("finished", true);
+     setResult(RESULT_OK, data);
+    });
+   } catch (Exception e) {
+    runOnUiThread(() -> Toast.makeText(this, "Could not prepare PDF: " + e.getMessage(), Toast.LENGTH_LONG).show());
+   }
+  }).start();
+ }
+
+ private void share(File pdf) {
+  Intent i = new Intent(Intent.ACTION_SEND);
+  i.setType("application/pdf");
+  i.putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://" + getPackageName() + ".files/" + pdf.getName()));
+  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  startActivity(Intent.createChooser(i, "Share PDF"));
+ }
+
+ private void leave() { persistVisible(); setResult(RESULT_OK); finish(); }
 
  @Override public void onInkChanged() { persistVisible(); }
  @Override public void onCaptionMoved() { persistCaption(); }
+ @Override public void onMarksChanged() { persistVisible(); }
+ @Override public void onStampsChanged() { persistVisible(); }
 
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
@@ -400,8 +463,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
    String source = data.getStringExtra("source");
    if (source != null) p.source = source;
    p.left = 0; p.top = 0; p.right = 1; p.bottom = 1;
-   p.ink = "";
-   p.rotation = 0;
+   p.ink = ""; p.marks = ""; p.rotation = 0;
    save();
    if (previous != null && !previous.equals(p.file) && !previous.equals(p.source)) new File(getFilesDir(), previous).delete();
   } else if (request == REORDER && result == RESULT_OK && data != null) {
@@ -413,6 +475,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
     for (int n : order) { if (n < 0 || n >= order.length || used[n]) { ok = false; break; } used[n] = true; sorted.add(report.photos.get(n)); }
     if (ok) { report.photos.clear(); report.photos.addAll(sorted); save(); }
    }
+  } else if ((request == NEW_SIGN || request == SIGN) && result == RESULT_OK && data != null && data.getStringExtra("file") != null) {
+   canvas.addStamp(data.getStringExtra("file"), dateOnStamp);
   }
   if (report.photos.isEmpty()) { finish(); return; }
   index = Math.min(index, report.photos.size() - 1);

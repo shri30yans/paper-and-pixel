@@ -15,7 +15,8 @@ final class Icons {
  static final int CLOSE = 1, BACK = 2, NEXT = 27, FLASH = 3, FLASH_OFF = 4, FLASH_AUTO = 5, GALLERY = 6,
    CROP = 7, INK = 8, TEXT = 9, ROTATE = 10, DELETE = 11, CHEVRON_UP = 12, CHEVRON_DOWN = 13,
    FILTERS = 14, REORDER = 15, ADD = 16, CHECK = 17, CAMERA = 18, RETAKE = 19, RESET = 20,
-   SHARE = 21, PLUS = 22, MORE = 23, UNDO = 24, CLEAR = 25, DOC = 26;
+   SHARE = 21, PLUS = 22, MORE = 23, UNDO = 24, CLEAR = 25, DOC = 26,
+   UNLOCK = 28, SIGN = 29, MARK = 30, SETTINGS = 31;
 
  static View button(Activity a, int icon, int color, int sizeDp, Runnable action) {
   IconView v = new IconView(a, icon, color);
@@ -50,6 +51,11 @@ final class Icons {
   box.setOnClickListener(x -> action.run());
   box.setContentDescription(label);
   box.setClickable(true);
+  return box;
+ }
+
+ static LinearLayout labeledDark(Activity a, int icon, String label, Runnable action) {
+  LinearLayout box = labeled(a, icon, label, Ui.INK, action);
   return box;
  }
 
@@ -160,6 +166,14 @@ final class Icons {
     c.drawLine(6, 6, 18, 18, paint); c.drawLine(18, 6, 6, 18, paint); break;
    case DOC:
     c.drawRoundRect(new RectF(6, 3.5f, 18, 20.5f), 1.8f, 1.8f, paint); c.drawLine(9, 8, 15, 8, paint); c.drawLine(9, 12, 15, 12, paint); c.drawLine(9, 16, 13, 16, paint); break;
+   case UNLOCK:
+    c.drawRoundRect(new RectF(6, 11, 18, 20), 2, 2, paint); c.drawArc(new RectF(8, 4, 16, 13), 200, 160, false, paint); break;
+   case SIGN:
+    p.moveTo(4, 16); p.cubicTo(8, 10, 10, 18, 14, 12); p.lineTo(20, 12); c.drawPath(p, paint); c.drawLine(5, 19, 19, 19, paint); break;
+   case MARK:
+    c.drawCircle(12, 12, 7, paint); paint.setStyle(Paint.Style.FILL); paint.setTextSize(9); c.drawText("1", 9.4f, 15.2f, paint); break;
+   case SETTINGS:
+    c.drawCircle(12, 12, 3, paint); c.drawCircle(12, 12, 7.5f, paint); break;
    default:
     c.drawCircle(12, 12, 7, paint);
   }

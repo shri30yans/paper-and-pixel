@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
@@ -14,6 +15,10 @@ import java.util.ArrayList;
 
 final class PageRenderer {
  static Bitmap compose(Context context, ReportStore.Photo photo, int max) {
+  return compose(context, photo, max, false);
+ }
+
+ static Bitmap compose(Context context, ReportStore.Photo photo, int max, boolean dateStamp) {
   Bitmap original = PhotoLoader.load(new File(context.getFilesDir(), photo.file), Math.max(max, 64));
   if (original == null) return null;
   int x = Math.max(0, Math.min(original.getWidth() - 1, Math.round(photo.left * original.getWidth())));
@@ -28,7 +33,10 @@ final class PageRenderer {
   if (page != rotated) rotated.recycle();
   ScanProcessor.applyFilter(page, photo.filter);
   drawInk(page, InkCodec.decode(photo.ink));
+  drawMarks(page, MarkCodec.decode(photo.marks));
+  drawStamps(context, page, StampCodec.decode(photo.stamps));
   drawCaption(page, photo);
+  if (dateStamp && photo.capturedAt != null && !photo.capturedAt.isEmpty()) drawDate(page, photo.capturedAt);
   if (Math.max(page.getWidth(), page.getHeight()) > max) {
    float scale = max / (float) Math.max(page.getWidth(), page.getHeight());
    Bitmap scaled = Bitmap.createScaledBitmap(page, Math.max(1, Math.round(page.getWidth() * scale)), Math.max(1, Math.round(page.getHeight() * scale)), true);
@@ -58,10 +66,73 @@ final class PageRenderer {
    if (stroke.points.size() < 4) continue;
    paint.setColor(stroke.color);
    paint.setStrokeWidth(Math.max(2f, stroke.width * min));
-   android.graphics.Path path = new android.graphics.Path();
+   Path path = new Path();
    path.moveTo(stroke.points.get(0) * page.getWidth(), stroke.points.get(1) * page.getHeight());
    for (int i = 2; i + 1 < stroke.points.size(); i += 2) path.lineTo(stroke.points.get(i) * page.getWidth(), stroke.points.get(i + 1) * page.getHeight());
    canvas.drawPath(path, paint);
+  }
+ }
+
+ static void drawMarks(Bitmap page, ArrayList<MarkCodec.Mark> marks) {
+  if (marks == null || marks.isEmpty()) return;
+  Canvas canvas = new Canvas(page);
+  Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  paint.setStrokeWidth(Math.max(3f, Math.min(page.getWidth(), page.getHeight()) * 0.008f));
+  paint.setStrokeCap(Paint.Cap.ROUND);
+  for (MarkCodec.Mark m : marks) drawMark(canvas, paint, m, page.getWidth(), page.getHeight());
+ }
+
+ static void drawMark(Canvas canvas, Paint paint, MarkCodec.Mark m, int w, int h) {
+  float x1 = m.x1 * w, y1 = m.y1 * h, x2 = m.x2 * w, y2 = m.y2 * h;
+  paint.setColor(m.color);
+  if ("arrow".equals(m.type)) {
+   paint.setStyle(Paint.Style.STROKE);
+   canvas.drawLine(x1, y1, x2, y2, paint);
+   float angle = (float) Math.atan2(y2 - y1, x2 - x1);
+   float len = Math.max(16f, paint.getStrokeWidth() * 4);
+   Path head = new Path();
+   head.moveTo(x2, y2);
+   head.lineTo(x2 - len * (float) Math.cos(angle - 0.4f), y2 - len * (float) Math.sin(angle - 0.4f));
+   head.moveTo(x2, y2);
+   head.lineTo(x2 - len * (float) Math.cos(angle + 0.4f), y2 - len * (float) Math.sin(angle + 0.4f));
+   canvas.drawPath(head, paint);
+  } else if ("rect".equals(m.type)) {
+   paint.setStyle(Paint.Style.STROKE);
+   canvas.drawRect(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2), paint);
+  } else if ("marker".equals(m.type)) {
+   paint.setStyle(Paint.Style.FILL);
+   float r = Math.max(16f, Math.min(w, h) * 0.035f);
+   canvas.drawCircle(x1, y1, r, paint);
+   paint.setColor(Color.WHITE);
+   paint.setTextAlign(Paint.Align.CENTER);
+   paint.setTextSize(r * 1.15f);
+   paint.setTypeface(Typeface.DEFAULT_BOLD);
+   canvas.drawText(String.valueOf(m.number), x1, y1 + r * 0.38f, paint);
+  } else {
+   paint.setStyle(Paint.Style.STROKE);
+   canvas.drawOval(new RectF(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)), paint);
+  }
+ }
+
+ static void drawStamps(Context context, Bitmap page, ArrayList<StampCodec.Stamp> stamps) {
+  if (stamps == null || stamps.isEmpty()) return;
+  Canvas canvas = new Canvas(page);
+  Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+  for (StampCodec.Stamp stamp : stamps) {
+   Bitmap sig = new SignatureStore(context).load(stamp.file);
+   if (sig == null) continue;
+   float w = page.getWidth() * stamp.scale;
+   float h = w * sig.getHeight() / Math.max(1, sig.getWidth());
+   float left = stamp.x * page.getWidth() - w / 2f;
+   float top = stamp.y * page.getHeight() - h / 2f;
+   canvas.drawBitmap(sig, null, new RectF(left, top, left + w, top + h), paint);
+   if (stamp.date != null && !stamp.date.isEmpty()) {
+    paint.setColor(0xFF222222);
+    paint.setTextSize(Math.max(12f, h * 0.22f));
+    paint.setTextAlign(Paint.Align.CENTER);
+    canvas.drawText(stamp.date, stamp.x * page.getWidth(), top + h + paint.getTextSize(), paint);
+   }
+   sig.recycle();
   }
  }
 
@@ -80,6 +151,15 @@ final class PageRenderer {
   float line = paint.getTextSize() * 1.2f;
   float start = y - (lines.length - 1) * line / 2f;
   for (int i = 0; i < lines.length; i++) canvas.drawText(lines[i], x, start + i * line, paint);
+ }
+
+ static void drawDate(Bitmap page, String stamp) {
+  Canvas canvas = new Canvas(page);
+  Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  paint.setColor(0xCC111111);
+  paint.setTextSize(Math.max(14f, page.getWidth() * 0.028f));
+  paint.setTextAlign(Paint.Align.RIGHT);
+  canvas.drawText(stamp, page.getWidth() - 16, page.getHeight() - 16, paint);
  }
 
  static Rect cropRect(Bitmap original, ReportStore.Photo photo) {

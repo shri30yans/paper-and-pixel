@@ -22,7 +22,8 @@ import java.io.File;
 public class MainActivity extends Activity {
  static { System.loadLibrary("photo_notes"); }
  static native String writePdf(String path, byte[][] pages, boolean[] landscape);
- private static final int CAMERA = 1, REVIEW = 3;
+ static native String unlockPdf(String input, String output, String password);
+ private static final int CAMERA = 1, REVIEW = 3, UNLOCK = 5;
  private ReportStore store;
  private ReportStore.Report report;
  private boolean generating;
@@ -38,7 +39,10 @@ public class MainActivity extends Activity {
   }
   String id = state != null ? state.getString("report") : null;
   report = id == null ? null : store.find(id);
-  if (report == null) home(); else openReport(report);
+  if (report == null) {
+   home();
+   if (state == null && getPreferences(0).getBoolean("camera_first", false)) cameraFirst();
+  } else openReport(report);
  }
 
  @Override protected void onResume() {
@@ -87,6 +91,12 @@ public class MainActivity extends Activity {
   header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
   titles.addView(Ui.text(this, "PDF Maker", 28, true));
   titles.addView(Ui.text(this, "Scan, edit, and share documents.", 14, false));
+  View unlock = Icons.button(this, Icons.UNLOCK, Ui.INK, 44, this::unlockPdf);
+  unlock.setContentDescription("Unlock PDF");
+  header.addView(unlock, new LinearLayout.LayoutParams(dp(44), dp(44)));
+  View prefs = Icons.button(this, Icons.SETTINGS, Ui.INK, 44, this::launchOptions);
+  prefs.setContentDescription("Launch options");
+  header.addView(prefs, new LinearLayout.LayoutParams(dp(44), dp(44)));
   View add = Icons.circle(this, Icons.PLUS, Ui.ACCENT, Color.WHITE, 48, this::createDoc);
   header.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48)));
   add.setContentDescription("New document");
@@ -165,6 +175,57 @@ public class MainActivity extends Activity {
   }).show();
  }
 
+ void cameraFirst() {
+  if (!store.reports.isEmpty() && store.reports.get(0).photos.isEmpty()) report = store.reports.get(0);
+  else { report = store.create(); persist(); }
+  camera();
+ }
+
+ void launchOptions() {
+  boolean on = getPreferences(0).getBoolean("camera_first", false);
+  new AlertDialog.Builder(this).setTitle("Launch").setMessage(on ? "The app currently opens the camera first." : "Open the camera automatically when PDF Maker starts?").setNegativeButton(on ? "Use home" : "Not now", (d, w) -> getPreferences(0).edit().putBoolean("camera_first", false).apply()).setPositiveButton(on ? "Keep camera" : "Open camera first", (d, w) -> getPreferences(0).edit().putBoolean("camera_first", true).apply()).show();
+ }
+
+ void unlockPdf() {
+  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.setType("application/pdf");
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  startActivityForResult(i, UNLOCK);
+ }
+
+ void handleUnlock(android.net.Uri uri) {
+  String source = "unlock_src.pdf";
+  try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.OutputStream out = openFileOutput(source, 0)) {
+   if (in == null) throw new java.io.IOException();
+   byte[] b = new byte[16384]; int n;
+   while ((n = in.read(b)) != -1) out.write(b, 0, n);
+  } catch (Exception e) { message("Could not open that PDF."); return; }
+  EditText input = new EditText(this);
+  input.setHint("PDF password");
+  input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  new AlertDialog.Builder(this).setTitle("Remove password").setView(input).setNegativeButton("Cancel", null).setPositiveButton("Unlock", (d, w) -> runUnlock(source, input.getText().toString())).show();
+ }
+
+ void runUnlock(String source, String password) {
+  message("Unlocking PDF…");
+  new Thread(() -> {
+   String output = "unlocked.pdf";
+   String result = unlockPdf(new File(getFilesDir(), source).getAbsolutePath(), new File(getFilesDir(), output).getAbsolutePath(), password);
+   runOnUiThread(() -> {
+    if (result == null || result.startsWith("error:")) {
+     String err = result == null ? "Could not unlock that PDF." : result.substring(6);
+     message("Wrong password".equals(err) ? "That password is not correct." : err);
+     return;
+    }
+    if ("already".equals(result)) message("This PDF is already unlocked.");
+    else message("Password removed.");
+    Intent preview = new Intent(this, PdfPreviewActivity.class);
+    preview.putExtra("file", output);
+    startActivity(preview);
+   });
+  }).start();
+ }
+
  void createDoc() {
   report = store.create();
   persist();
@@ -220,6 +281,11 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   try { store.reload(); } catch (Exception ignored) {}
+  if (request == UNLOCK) {
+   if (result == RESULT_OK && data != null && data.getData() != null) handleUnlock(data.getData());
+   else home();
+   return;
+  }
   if (report != null) report = store.find(report.id);
   home();
  }

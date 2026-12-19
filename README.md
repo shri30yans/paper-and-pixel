@@ -17,7 +17,9 @@ PDF Maker brings that workflow together: capture a page with live border detecti
 - Reviews pages on a dark editor with crop, ink, movable captions, rotate, delete, filters, and drag-and-drop reordering.
 - Burns ink strokes and caption position/size into the preview and the exported PDF.
 - Fits each page to portrait or landscape PDF pages without cutting off the image.
-- Previews the resulting PDF before sharing.
+- Previews the resulting PDF before sharing, with pinch-to-zoom.
+- Removes a PDF password offline and can export Original, Email, Under 2 MB, or Smallest files.
+- Supports batch scanning, ID card front/back pages, callouts, saved signatures, cover pages, and 2-up or 4-up layouts.
 - Works offline until you choose an app to share the PDF.
 
 Paper detection works best when the page contrasts with its surroundings; the corners are always adjustable. Scans are processed locally. This app does not perform OCR.
@@ -28,7 +30,7 @@ The interface is native Android; a Rust library assembles the PDF. PDF pages are
 
 The current build supports 64-bit ARM devices running Android 8.0 or later. It targets Android 16.
 
-You need Rust with the `aarch64-linux-android` target, a JDK, and an Android SDK containing platform 36, build tools 35.0.0, and NDK 27.2.12479018. On Linux set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the SDK location; on macOS the script defaults to `~/Library/Android/sdk`. Set `JAVA_HOME` if the JDK is not on your `PATH`.
+You need a current stable Rust toolchain with the `aarch64-linux-android` target, a JDK, and an Android SDK containing platform 36, build tools 35.0.0, and NDK 27.2.12479018. On Linux set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the SDK location; on macOS the script defaults to `~/Library/Android/sdk`. Set `JAVA_HOME` if the JDK is not on your `PATH`.
 
 ```sh
 rustup target add aarch64-linux-android
@@ -52,5 +54,13 @@ javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/s
 java -cp /tmp/pdf-maker-tests com.photonotes.QuadMathTest
 javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/CaptionMath.java tests/CaptionMathTest.java
 java -cp /tmp/pdf-maker-tests com.photonotes.CaptionMathTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/MarkCodec.java tests/MarkCodecTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.MarkCodecTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/StampCodec.java tests/StampCodecTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.StampCodecTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/ExportPreset.java tests/ExportPresetTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.ExportPresetTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/QuadSmoother.java tests/QuadSmootherTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.QuadSmootherTest
 cargo test
 ```

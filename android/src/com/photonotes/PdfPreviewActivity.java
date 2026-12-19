@@ -20,7 +20,7 @@ import java.io.File;
 public class PdfPreviewActivity extends Activity {
  private PdfRenderer renderer;
  private ParcelFileDescriptor fd;
- private ImageView image;
+ private ZoomImageView image;
  private TextView pageLabel;
  private int page;
  private Bitmap current;
@@ -40,8 +40,7 @@ public class PdfPreviewActivity extends Activity {
   setContentView(root);
   Ui.darkBars(this, root);
 
-  image = new ImageView(this);
-  image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  image = new ZoomImageView(this);
   FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-1, -1);
   ip.topMargin = Ui.dp(this, 64);
   ip.bottomMargin = Ui.dp(this, 96);

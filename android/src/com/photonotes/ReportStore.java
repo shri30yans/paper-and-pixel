@@ -10,7 +10,7 @@ import java.util.UUID;
 
 final class ReportStore {
  static final class Photo {
-  String file, caption, source, ink, filter;
+  String file, caption, source, ink, filter, marks, stamps, kind, capturedAt;
   float left, top, right, bottom;
   float captionX, captionY, captionSize;
   int captionColor, rotation;
@@ -21,12 +21,14 @@ final class ReportStore {
    captionX = CaptionMath.DEFAULT_X; captionY = CaptionMath.DEFAULT_Y;
    captionSize = CaptionMath.DEFAULT_SIZE; captionColor = CaptionMath.DEFAULT_COLOR;
    ink = ""; filter = "original"; rotation = 0;
+   marks = ""; stamps = ""; kind = "page"; capturedAt = "";
   }
 
   Photo copy() {
    Photo p = new Photo(file, caption, left, top, right, bottom);
    p.source = source; p.ink = ink; p.filter = filter; p.rotation = rotation;
    p.captionX = captionX; p.captionY = captionY; p.captionSize = captionSize; p.captionColor = captionColor;
+   p.marks = marks; p.stamps = stamps; p.kind = kind; p.capturedAt = capturedAt;
    return p;
   }
 
@@ -37,6 +39,8 @@ final class ReportStore {
    o.put("captionX", captionX); o.put("captionY", captionY); o.put("captionSize", captionSize);
    o.put("captionColor", captionColor); o.put("ink", ink == null ? "" : ink);
    o.put("filter", filter == null ? "original" : filter); o.put("rotation", rotation);
+   o.put("marks", marks == null ? "" : marks); o.put("stamps", stamps == null ? "" : stamps);
+   o.put("kind", kind == null ? "page" : kind); o.put("capturedAt", capturedAt == null ? "" : capturedAt);
    return o;
   }
 
@@ -50,17 +54,30 @@ final class ReportStore {
    photo.ink = p.optString("ink", "");
    photo.filter = p.optString("filter", "original");
    photo.rotation = ((p.optInt("rotation", 0) % 360) + 360) % 360;
+   photo.marks = p.optString("marks", "");
+   photo.stamps = p.optString("stamps", "");
+   photo.kind = p.optString("kind", "page");
+   photo.capturedAt = p.optString("capturedAt", "");
    return photo;
   }
  }
 
  static final class Report {
-  String id, title;
+  String id, title, coverTitle, coverPlace, coverAuthor, coverDate, dividers, exportPreset;
+  boolean includeCover, pageNumbers, dateStamp;
+  int layout;
   ArrayList<Photo> photos = new ArrayList<>();
-  Report(String i, String t) { id = i; title = t; }
+  Report(String i, String t) {
+   id = i; title = t; coverTitle = ""; coverPlace = ""; coverAuthor = ""; coverDate = "";
+   dividers = ""; exportPreset = ExportPreset.ORIGINAL; layout = 1;
+  }
   JSONObject json() throws JSONException {
    JSONObject o = new JSONObject();
    o.put("id", id); o.put("title", title);
+   o.put("includeCover", includeCover); o.put("coverTitle", coverTitle); o.put("coverPlace", coverPlace);
+   o.put("coverAuthor", coverAuthor); o.put("coverDate", coverDate); o.put("dividers", dividers);
+   o.put("layout", layout); o.put("pageNumbers", pageNumbers); o.put("dateStamp", dateStamp);
+   o.put("exportPreset", exportPreset);
    JSONArray a = new JSONArray();
    for (Photo p : photos) a.put(p.json());
    o.put("photos", a);
@@ -82,6 +99,17 @@ final class ReportStore {
   for (int i = 0; i < all.length(); i++) {
    JSONObject o = all.getJSONObject(i);
    Report r = new Report(o.getString("id"), o.optString("title"));
+   r.includeCover = o.optBoolean("includeCover", false);
+   r.coverTitle = o.optString("coverTitle", "");
+   r.coverPlace = o.optString("coverPlace", "");
+   r.coverAuthor = o.optString("coverAuthor", "");
+   r.coverDate = o.optString("coverDate", "");
+   r.dividers = o.optString("dividers", "");
+   r.layout = o.optInt("layout", 1);
+   if (r.layout != 2 && r.layout != 4) r.layout = 1;
+   r.pageNumbers = o.optBoolean("pageNumbers", false);
+   r.dateStamp = o.optBoolean("dateStamp", false);
+   r.exportPreset = o.optString("exportPreset", ExportPreset.ORIGINAL);
    JSONArray a = o.optJSONArray("photos");
    if (a != null) for (int j = 0; j < a.length(); j++) r.photos.add(Photo.from(a.getJSONObject(j)));
    reports.add(r);

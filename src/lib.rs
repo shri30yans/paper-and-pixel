@@ -109,6 +109,65 @@ pub extern "system" fn Java_com_photonotes_MainActivity_writePdf(
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum UnlockStatus {
+    Unlocked,
+    AlreadyOpen,
+}
+
+fn unlock_pdf(input: &[u8], password: &str) -> Result<(UnlockStatus, Vec<u8>), String> {
+    let mut doc = lopdf::Document::load_mem(input).map_err(|e| format!("Could not read that PDF: {e}"))?;
+    if !doc.is_encrypted() {
+        return Ok((UnlockStatus::AlreadyOpen, input.to_vec()));
+    }
+    doc.decrypt(password).map_err(|e| {
+        let text = e.to_string().to_lowercase();
+        if text.contains("unsupported") || text.contains("not implemented") {
+            format!("Could not unlock that PDF: {e}")
+        } else {
+            "Wrong password".to_string()
+        }
+    })?;
+    if doc.is_encrypted() {
+        doc.trailer.remove(b"Encrypt");
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out)
+        .map_err(|e| format!("Could not write the unlocked PDF: {e}"))?;
+    Ok((UnlockStatus::Unlocked, out))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_photonotes_MainActivity_unlockPdf(
+    mut env: JNIEnv,
+    _: JClass,
+    input: JString,
+    output: JString,
+    password: JString,
+) -> jstring {
+    let result = (|| -> Result<String, String> {
+        let input: String = env.get_string(&input).map_err(|e| e.to_string())?.into();
+        let output: String = env.get_string(&output).map_err(|e| e.to_string())?.into();
+        let password: String = env.get_string(&password).map_err(|e| e.to_string())?.into();
+        let bytes = fs::read(&input).map_err(|e| e.to_string())?;
+        let (status, unlocked) = unlock_pdf(&bytes, &password)?;
+        if status == UnlockStatus::AlreadyOpen {
+            fs::write(&output, &unlocked).map_err(|e| e.to_string())?;
+            return Ok("already".into());
+        }
+        fs::write(&output, unlocked).map_err(|e| e.to_string())?;
+        Ok("unlocked".into())
+    })();
+    match result {
+        Ok(status) => env
+            .new_string(status)
+            .map_or(std::ptr::null_mut(), |s| s.into_raw()),
+        Err(e) => env
+            .new_string(format!("error:{e}"))
+            .map_or(std::ptr::null_mut(), |s| s.into_raw()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::pdf;
@@ -135,5 +194,82 @@ mod tests {
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("/Count 0"));
         assert!(text.contains("trailer"));
+    }
+
+    fn encrypted_sample(password: &str) -> Vec<u8> {
+        let plain = pdf(&[vec![0xff, 0xd8, 0xff, 0xd9]], &[0]);
+        let mut doc = lopdf::Document::load_mem(&plain).unwrap();
+        doc.trailer.set(
+            b"ID",
+            lopdf::Object::Array(vec![
+                lopdf::Object::string_literal("pdf-maker-test-id"),
+                lopdf::Object::string_literal("pdf-maker-test-id"),
+            ]),
+        );
+        let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
+            document: &doc,
+            owner_password: password,
+            user_password: password,
+            key_length: 128,
+            permissions: lopdf::Permissions::all(),
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn unlocks_a_password_protected_pdf() {
+        let locked = encrypted_sample("secret");
+        let (status, unlocked) = super::unlock_pdf(&locked, "secret").unwrap();
+        assert_eq!(status, super::UnlockStatus::Unlocked);
+        let doc = lopdf::Document::load_mem(&unlocked).unwrap();
+        assert!(!doc.is_encrypted());
+        assert!(unlocked.starts_with(b"%PDF"));
+    }
+
+    #[test]
+    fn rejects_a_wrong_password() {
+        let locked = encrypted_sample("secret");
+        let err = super::unlock_pdf(&locked, "nope").unwrap_err();
+        assert_eq!(err, "Wrong password");
+    }
+
+    #[test]
+    fn reports_an_already_unlocked_pdf() {
+        let plain = pdf(&[vec![0xff, 0xd8, 0xff, 0xd9]], &[0]);
+        let (status, same) = super::unlock_pdf(&plain, "").unwrap();
+        assert_eq!(status, super::UnlockStatus::AlreadyOpen);
+        assert_eq!(same, plain);
+    }
+
+    #[test]
+    fn unlocks_aes_256_pdfs() {
+        use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+        use std::collections::BTreeMap;
+        use std::sync::Arc;
+        let plain = pdf(&[vec![0xff, 0xd8, 0xff, 0xd9]], &[0]);
+        let mut doc = lopdf::Document::load_mem(&plain).unwrap();
+        let key = [0x11u8; 32];
+        let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
+        let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V5 {
+            encrypt_metadata: true,
+            crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), filter)]),
+            file_encryption_key: &key,
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "secret",
+            user_password: "secret",
+            permissions: lopdf::Permissions::all(),
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let mut locked = Vec::new();
+        doc.save_to(&mut locked).unwrap();
+        let (status, unlocked) = super::unlock_pdf(&locked, "secret").unwrap();
+        assert_eq!(status, super::UnlockStatus::Unlocked);
+        assert!(!lopdf::Document::load_mem(&unlocked).unwrap().is_encrypted());
     }
 }
