@@ -236,13 +236,28 @@ final class Icons {
     p.moveTo(8.5f, 10); p.lineTo(12, 13.8f); p.lineTo(15.5f, 10); c.drawPath(p, paint);
     break;
    case LASSO:
-    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.2f, 1.8f}, 0));
-    c.drawOval(new RectF(5.2f, 4.8f, 18.8f, 16.6f), paint);
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeCap(Paint.Cap.ROUND);
+    paint.setStrokeJoin(Paint.Join.ROUND);
+    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.15f, 2.05f}, 0.4f));
+    c.drawOval(new RectF(11.8f - 7.8f, 11f - 5.8f, 11.8f + 7.8f, 11f + 5.8f), paint);
     paint.setPathEffect(null);
-    c.drawLine(12, 16.4f, 12, 20.2f, paint);
+    c.drawCircle(15.5f, 16.5f, 1.55f, paint);
+    p.moveTo(15.1f, 17.9f);
+    p.cubicTo(14.2f, 19.4f, 12.6f, 20.4f, 11.2f, 20.6f);
+    c.drawPath(p, paint);
     break;
    case SHAPES:
-    p.moveTo(7.2f, 16.8f); p.lineTo(12, 6.4f); p.lineTo(16.8f, 16.8f); p.close(); c.drawPath(p, paint);
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeCap(Paint.Cap.ROUND);
+    paint.setStrokeJoin(Paint.Join.ROUND);
+    p.moveTo(12f, 3.2f);
+    p.lineTo(15.6f, 9.6f);
+    p.lineTo(8.4f, 9.6f);
+    p.close();
+    c.drawPath(p, paint);
+    c.drawRoundRect(new RectF(3.8f, 12.6f, 10.2f, 19.0f), 1.2f, 1.2f, paint);
+    c.drawCircle(16.8f, 15.8f, 3.3f, paint);
     break;
    case REDO:
     c.drawArc(new RectF(5, 6, 19, 20), 110, 230, false, paint); p.moveTo(19, 6); p.lineTo(19, 11); p.lineTo(14, 10); c.drawPath(p, paint); break;

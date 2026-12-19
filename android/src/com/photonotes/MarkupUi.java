@@ -759,25 +759,16 @@ final class MarkupUi {
     c.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), Ui.dp((Activity) getContext(), 10), Ui.dp((Activity) getContext(), 10), paint);
    }
    paint.setStyle(Paint.Style.STROKE);
-   paint.setStrokeWidth(2.2f);
+   paint.setStrokeWidth(1.7f);
    paint.setStrokeCap(Paint.Cap.ROUND);
    paint.setStrokeJoin(Paint.Join.ROUND);
    paint.setColor(Color.WHITE);
-   float glyph = Math.min(getWidth(), getHeight()) * 0.62f;
+   float glyph = Math.min(getWidth(), getHeight()) * 0.68f;
    c.save();
    c.translate((getWidth() - glyph) / 2f, (getHeight() - glyph) / 2f);
    c.scale(glyph / 24f, glyph / 24f);
-   if ("shapes".equals(tool) && active()) drawActiveShape(c, paint, state.shapeType);
-   else if ("shapes".equals(tool)) drawShapesGlyph(c, paint);
-   else Icons.drawIcon(c, icon, paint);
+   Icons.drawIcon(c, icon, paint);
    c.restore();
-  }
-  private void drawShapesGlyph(Canvas c, Paint paint) {
-   Path tri = new Path();
-   tri.moveTo(8.2f, 15.6f); tri.lineTo(12f, 7.2f); tri.lineTo(15.8f, 15.6f); tri.close();
-   c.drawPath(tri, paint);
-   c.drawRoundRect(new RectF(4.4f, 13.6f, 10.2f, 19.2f), 1.1f, 1.1f, paint);
-   c.drawOval(new RectF(13.4f, 13.8f, 19.6f, 19.2f), paint);
   }
   private void drawActiveShape(Canvas c, Paint paint, String type) {
    if (ShapeCodec.RECT.equals(type)) c.drawRoundRect(new RectF(5, 7, 19, 17), 1.5f, 1.5f, paint);
