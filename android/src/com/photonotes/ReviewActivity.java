@@ -47,6 +47,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private void build() {
   FrameLayout root = new FrameLayout(this);
   root.setBackgroundColor(Color.BLACK);
+  root.setClipChildren(false);
   setContentView(root);
   Ui.darkBars(this, root);
 
@@ -137,22 +138,39 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   toolsLp.bottomMargin = Ui.dp(this, 72);
   root.addView(toolsScroll, toolsLp);
 
-  finishBar = Ui.cta(this, "Finish", this::finishDoc);
-  FrameLayout.LayoutParams finishLp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 52), Gravity.BOTTOM);
-  finishLp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 14));
-  root.addView(finishBar, finishLp);
+  LinearLayout bottomBar = Ui.row(this);
+  bottomBar.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
+  TextView cancelEdit = Ui.light(this, "Cancel", 15, true);
+  cancelEdit.setGravity(Gravity.CENTER);
+  cancelEdit.setBackground(Ui.shape(this, 0xFF242426, 18));
+  cancelEdit.setPadding(Ui.dp(this, 18), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 10));
+  cancelEdit.setOnClickListener(v -> leave());
+  cancelEdit.setContentDescription("Cancel");
+  TextView finishEdit = Ui.light(this, "Finish", 15, true);
+  finishEdit.setGravity(Gravity.CENTER);
+  finishEdit.setTextColor(0xFF1C1C1E);
+  finishEdit.setBackground(Ui.shape(this, 0xFFE5A93B, 18));
+  finishEdit.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 10));
+  finishEdit.setOnClickListener(v -> finishDoc());
+  finishEdit.setContentDescription("Finish");
+  bottomBar.addView(cancelEdit);
+  View spacer = new View(this);
+  bottomBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+  bottomBar.addView(finishEdit);
+  finishBar = bottomBar;
+  root.addView(bottomBar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
   MarkupUi.Host host = markupHost();
   markupPopover = MarkupUi.popover(this, markup, host);
   markupPopover.setVisibility(View.GONE);
-  FrameLayout.LayoutParams popLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-  popLp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 168));
+  FrameLayout.LayoutParams popLp = new FrameLayout.LayoutParams(Ui.dp(this, 252), -2, Gravity.BOTTOM | Gravity.LEFT);
+  popLp.setMargins(Ui.dp(this, 16), 0, 0, Ui.dp(this, 168));
   root.addView(markupPopover, popLp);
 
   colorSheet = MarkupUi.colorSheet(this, markup, host, () -> colorSheet.setVisibility(View.GONE));
   colorSheet.setVisibility(View.GONE);
   FrameLayout.LayoutParams colorLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-  colorLp.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 168));
+  colorLp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 168));
   root.addView(colorSheet, colorLp);
 
   markupTray = MarkupUi.tray(this, markup, host, this::toggleColorSheet);
@@ -245,11 +263,12 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private View circleTool(int icon, String label, Runnable action) {
   LinearLayout box = Ui.column(this);
   box.setGravity(Gravity.CENTER);
-  box.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
-  View circle = Icons.circle(this, icon, 0xFF222429, Color.WHITE, 50, action);
-  circle.setBackground(Ui.stroke(this, 0xFF222429, 0xFF34373F, 25, 1));
-  box.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 50), Ui.dp(this, 50)));
-  TextView t = Ui.light(this, label, 11, false);
+  box.setPadding(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
+  View circle = Icons.circle(this, icon, 0xFF1E1E20, Color.WHITE, 56, action);
+  circle.setBackground(Ui.shape(this, 0xFF1E1E20, 28));
+  box.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
+  TextView t = Ui.light(this, label, 12, false);
+  t.setTextColor(0xCCFFFFFF);
   t.setGravity(Gravity.CENTER);
   t.setPadding(0, Ui.dp(this, 6), 0, 0);
   box.addView(t);

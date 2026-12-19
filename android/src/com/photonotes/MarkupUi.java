@@ -40,65 +40,74 @@ final class MarkupUi {
  static LinearLayout tray(Activity a, State state, Host host, Runnable openColor) {
   LinearLayout bar = Ui.row(a);
   bar.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-  bar.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 6));
-  bar.setBackground(Ui.stroke(a, 0xFF1E2025, 0xFF34373F, 28, 1));
+  bar.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), 0);
+  bar.setBackground(Ui.shape(a, 0xFF242426, 16));
+  bar.setClipChildren(false);
+  bar.setClipToPadding(false);
   String[] styles = {InkCodec.PEN, InkCodec.PENCIL, InkCodec.HIGHLIGHTER, InkCodec.MARKER, "eraser"};
   for (String style : styles) {
    PenView pen = new PenView(a, style, state);
    pen.setOnClickListener(v -> host.onTool(style));
-   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 78));
-   lp.setMargins(Ui.dp(a, 2), 0, Ui.dp(a, 2), 0);
+   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 78));
+   lp.setMargins(Ui.dp(a, 3), 0, Ui.dp(a, 3), 0);
    bar.addView(pen, lp);
   }
-  View divider = new View(a);
-  divider.setBackgroundColor(0x33FFFFFF);
-  LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(a, 1), Ui.dp(a, 28));
-  dlp.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), Ui.dp(a, 16));
-  bar.addView(divider, dlp);
-  View undo = Icons.button(a, Icons.UNDO, Color.WHITE, 40, 20, host::onUndo);
+  bar.addView(divider(a));
+  View undo = Icons.button(a, Icons.UNDO, 0xFFD0D0D4, 36, 18, host::onUndo);
   undo.setContentDescription("Undo");
-  bar.addView(undo, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
-  View divider2 = new View(a);
-  divider2.setBackgroundColor(0x33FFFFFF);
-  bar.addView(divider2, dlp);
+  LinearLayout.LayoutParams undoLp = new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36));
+  undoLp.bottomMargin = Ui.dp(a, 16);
+  bar.addView(undo, undoLp);
+  bar.addView(divider(a));
   ColorChip chip = new ColorChip(a, state);
   chip.setContentDescription("Color picker");
   chip.setOnClickListener(v -> openColor.run());
-  bar.addView(chip, new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36)));
+  LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34));
+  chipLp.bottomMargin = Ui.dp(a, 17);
+  bar.addView(chip, chipLp);
   return bar;
+ }
+
+ private static View divider(Activity a) {
+  View divider = new View(a);
+  divider.setBackgroundColor(0xFF3A3A3C);
+  LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(a, 1), Ui.dp(a, 28));
+  dlp.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), Ui.dp(a, 18));
+  divider.setLayoutParams(dlp);
+  return divider;
  }
 
  static LinearLayout popover(Activity a, State state, Host host) {
   LinearLayout card = Ui.column(a);
-  card.setBackground(Ui.stroke(a, 0xFF25272C, 0xFF34373F, 20, 1));
-  card.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 14));
-  TextView title = Ui.light(a, titleFor(state), 16, true);
+  card.setBackground(Ui.shape(a, 0xFF2C2C2E, 22));
+  card.setPadding(Ui.dp(a, 18), Ui.dp(a, 18), Ui.dp(a, 18), Ui.dp(a, 18));
+  TextView title = Ui.light(a, titleFor(state), 18, true);
   title.setGravity(Gravity.CENTER);
   title.setTag("title");
   card.addView(title);
   StrokePreview preview = new StrokePreview(a, state);
   preview.setTag("preview");
-  LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 72));
-  pp.topMargin = Ui.dp(a, 10);
+  LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 68));
+  pp.topMargin = Ui.dp(a, 12);
   card.addView(preview, pp);
 
   LinearLayout widthHead = Ui.row(a);
-  widthHead.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 6));
-  widthHead.addView(Ui.light(a, "Width", 14, true), new LinearLayout.LayoutParams(0, -2, 1));
-  TextView reset = Ui.light(a, "Reset", 13, true);
-  reset.setTextColor(0xFFFFC107);
+  widthHead.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 8));
+  widthHead.addView(Ui.light(a, "Width", 15, true), new LinearLayout.LayoutParams(0, -2, 1));
+  TextView reset = Ui.light(a, "Reset", 14, true);
+  reset.setTextColor(0xFFE5A93B);
   reset.setOnClickListener(v -> host.onResetTool());
   reset.setContentDescription("Reset");
   widthHead.addView(reset);
   card.addView(widthHead);
   WidthDots dots = new WidthDots(a, state, host);
   dots.setTag("dots");
-  card.addView(dots, new LinearLayout.LayoutParams(-1, Ui.dp(a, 28)));
+  card.addView(dots, new LinearLayout.LayoutParams(-1, Ui.dp(a, 22)));
 
   LinearLayout opacityHead = Ui.row(a);
-  opacityHead.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 6));
-  opacityHead.addView(Ui.light(a, "Opacity", 14, true), new LinearLayout.LayoutParams(0, -2, 1));
-  TextView pct = Ui.light(a, ColorMath.opacityPercent(state.ink()) + "%", 13, true);
+  opacityHead.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 8));
+  opacityHead.addView(Ui.light(a, "Opacity", 15, true), new LinearLayout.LayoutParams(0, -2, 1));
+  TextView pct = Ui.light(a, ColorMath.opacityPercent(state.ink()) + "%", 14, true);
   pct.setTag("opacity");
   opacityHead.addView(pct);
   card.addView(opacityHead);
@@ -123,29 +132,31 @@ final class MarkupUi {
 
  static LinearLayout colorSheet(Activity a, State state, Host host, Runnable close) {
   LinearLayout sheet = Ui.column(a);
-  sheet.setBackground(Ui.stroke(a, 0xFF25272C, 0xFF34373F, 22, 1));
-  sheet.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 14));
+  sheet.setBackground(Ui.shape(a, 0xFF2C2C2E, 22));
+  sheet.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 16));
 
   FrameLayout top = new FrameLayout(a);
+  View dropper = Icons.circle(a, Icons.DROPPER, 0xFF3E3E40, Color.WHITE, 36, () -> {});
+  dropper.setContentDescription("Eyedropper");
+  top.addView(dropper, new FrameLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36), Gravity.LEFT | Gravity.CENTER_VERTICAL));
   LinearLayout toggle = Ui.row(a);
-  toggle.setBackground(Ui.shape(a, 0xFF1A1C20, 16));
-  toggle.setPadding(Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3));
   TextView grid = pillToggle(a, "Grid", true);
   TextView ring = pillToggle(a, "Ring", false);
+  LinearLayout.LayoutParams ringLp = new LinearLayout.LayoutParams(-2, -2);
+  ringLp.leftMargin = Ui.dp(a, 8);
   toggle.addView(grid);
-  toggle.addView(ring);
-  FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
-  top.addView(toggle, tp);
-  View x = Icons.circle(a, Icons.CLOSE, 0xFF3A3D44, Color.WHITE, 32, close);
+  toggle.addView(ring, ringLp);
+  top.addView(toggle, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+  View x = Icons.circle(a, Icons.CLOSE, 0xFF3E3E40, Color.WHITE, 36, close);
   x.setContentDescription("Close color picker");
-  top.addView(x, new FrameLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+  top.addView(x, new FrameLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
   sheet.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(a, 40)));
 
   ColorGridView gridView = new ColorGridView(a, state, host);
   ColorRingView ringView = new ColorRingView(a, state, host);
   ringView.setVisibility(View.GONE);
-  LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 196));
-  gp.topMargin = Ui.dp(a, 10);
+  LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 188));
+  gp.topMargin = Ui.dp(a, 12);
   sheet.addView(gridView, gp);
   sheet.addView(ringView, gp);
   grid.setOnClickListener(v -> { gridView.setVisibility(View.VISIBLE); ringView.setVisibility(View.GONE); paintToggle(grid, ring, true); });
@@ -153,17 +164,23 @@ final class MarkupUi {
 
   OpacityBar opacity = new OpacityBar(a, state, host);
   LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, Ui.dp(a, 22));
-  op.topMargin = Ui.dp(a, 12);
+  op.topMargin = Ui.dp(a, 14);
   sheet.addView(opacity, op);
 
+  View rule = new View(a);
+  rule.setBackgroundColor(0xFF3E3E40);
+  LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 1));
+  ruleLp.topMargin = Ui.dp(a, 14);
+  sheet.addView(rule, ruleLp);
+
   LinearLayout bottom = Ui.row(a);
-  bottom.setPadding(0, Ui.dp(a, 12), 0, 0);
+  bottom.setPadding(0, Ui.dp(a, 14), 0, 0);
   View preview = new View(a);
-  preview.setBackground(Ui.shape(a, state.color | 0xFF000000, 16));
+  preview.setBackground(Ui.shape(a, state.color | 0xFF000000, 12));
   preview.setTag("preview");
-  bottom.addView(preview, new LinearLayout.LayoutParams(Ui.dp(a, 72), Ui.dp(a, 72)));
+  bottom.addView(preview, new LinearLayout.LayoutParams(Ui.dp(a, 64), Ui.dp(a, 64)));
   LinearLayout presets = Ui.column(a);
-  presets.setPadding(Ui.dp(a, 12), 0, 0, 0);
+  presets.setPadding(Ui.dp(a, 14), 0, 0, 0);
   int[] colors = loadPresets(a);
   presets.addView(presetRow(a, state, host, colors, 0, 5, preview, gridView, ringView, opacity));
   presets.addView(presetRow(a, state, host, colors, 5, 9, preview, gridView, ringView, opacity));
@@ -178,23 +195,22 @@ final class MarkupUi {
   if (!(tag instanceof Object[])) return;
   Object[] parts = (Object[]) tag;
   for (Object part : parts) if (part instanceof View) ((View) part).invalidate();
-  if (parts[3] instanceof View) ((View) parts[3]).setBackground(Ui.shape((Activity) sheet.getContext(), state.color | 0xFF000000, 16));
+  if (parts[3] instanceof View) ((View) parts[3]).setBackground(Ui.shape((Activity) sheet.getContext(), state.color | 0xFF000000, 12));
  }
 
  private static LinearLayout presetRow(Activity a, State state, Host host, int[] colors, int from, int to, View preview, View grid, View ring, View opacity) {
   LinearLayout row = Ui.row(a);
-  row.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
+  row.setPadding(0, Ui.dp(a, 5), 0, Ui.dp(a, 5));
   for (int i = from; i < to && i < colors.length; i++) {
    final int color = colors[i];
    View dot = new View(a);
-   int border = color == 0xFF111111 || color == 0xFF000000 ? 0xFFC5CAD1 : color;
-   dot.setBackground(Ui.stroke(a, color, border, 14, color == 0xFF111111 ? 1 : 0));
-   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 28), Ui.dp(a, 28));
-   lp.rightMargin = Ui.dp(a, 8);
+   dot.setBackground(Ui.shape(a, color, 13));
+   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26));
+   lp.rightMargin = Ui.dp(a, 10);
    dot.setOnClickListener(v -> {
     state.color = color | 0xFF000000;
     host.onColor(state.ink());
-    preview.setBackground(Ui.shape(a, state.color, 16));
+    preview.setBackground(Ui.shape(a, state.color, 12));
     grid.invalidate(); ring.invalidate(); opacity.invalidate();
    });
    row.addView(dot, lp);
@@ -202,17 +218,18 @@ final class MarkupUi {
   if (to >= 9) {
    TextView plus = Ui.light(a, "+", 18, true);
    plus.setGravity(Gravity.CENTER);
-   plus.setBackground(Ui.stroke(a, 0xFF3A3D44, 0xFF5A5E68, 14, 1));
+   plus.setTextColor(0xFF1C1C1E);
+   plus.setBackground(Ui.shape(a, Color.WHITE, 13));
    plus.setContentDescription("Save color");
    plus.setOnClickListener(v -> savePreset(a, state.color));
-   row.addView(plus, new LinearLayout.LayoutParams(Ui.dp(a, 28), Ui.dp(a, 28)));
+   row.addView(plus, new LinearLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26)));
   }
   return row;
  }
 
  private static TextView pillToggle(Activity a, String label, boolean on) {
   TextView t = Ui.light(a, label, 13, true);
-  t.setPadding(Ui.dp(a, 16), Ui.dp(a, 6), Ui.dp(a, 16), Ui.dp(a, 6));
+  t.setPadding(Ui.dp(a, 16), Ui.dp(a, 7), Ui.dp(a, 16), Ui.dp(a, 7));
   paintToggleOne(t, on);
   return t;
  }
@@ -223,22 +240,22 @@ final class MarkupUi {
  }
 
  private static void paintToggleOne(TextView t, boolean on) {
-  t.setBackground(on ? Ui.shape((Activity) t.getContext(), Color.WHITE, 14) : null);
-  t.setTextColor(on ? Color.BLACK : Color.WHITE);
+  t.setBackground(Ui.shape((Activity) t.getContext(), on ? 0xFFE5E5EA : 0xFF48484A, 16));
+  t.setTextColor(on ? 0xFF1C1C1E : Color.WHITE);
  }
 
  static String titleFor(State state) {
   if (state.eraser) return "Eraser";
   if (InkCodec.PENCIL.equals(state.style)) return "Pencil";
   if (InkCodec.HIGHLIGHTER.equals(state.style)) return "Highlighter";
-  if (InkCodec.MARKER.equals(state.style)) return "Marker";
+  if (InkCodec.MARKER.equals(state.style)) return "Fountain pen";
   return "Ballpoint pen";
  }
 
  static int[] loadPresets(Activity a) {
   SharedPreferences prefs = a.getSharedPreferences("markup", 0);
   String raw = prefs.getString("presets", "");
-  int[] defaults = {0xFFE53935, 0xFFFF9800, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5, 0xFF8E24AA, 0xFF111111, 0xFF9E9E9E, 0xFFFFFFFF};
+  int[] defaults = {0xFFE53935, 0xFFFF9800, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5, 0xFF8E24AA, 0xFF111111, 0xFF636366, 0xFFFFFFFF};
   if (raw == null || raw.trim().isEmpty()) return defaults;
   String[] parts = raw.split(",");
   ArrayList<Integer> out = new ArrayList<>();
@@ -266,46 +283,118 @@ final class MarkupUi {
    if ("eraser".equals(style)) return "Eraser";
    if (InkCodec.PENCIL.equals(style)) return "Pencil";
    if (InkCodec.HIGHLIGHTER.equals(style)) return "Highlighter";
-   if (InkCodec.MARKER.equals(style)) return "Marker";
+   if (InkCodec.MARKER.equals(style)) return "Fountain pen";
    return "Ballpoint pen";
   }
   private boolean active() { return "eraser".equals(style) ? state.eraser : !state.eraser && style.equals(state.style); }
   @Override protected void onDraw(Canvas c) {
-   float lift = active() ? -Ui.dp((Activity) getContext(), 10) : 0;
-   c.save();
-   c.translate(0, lift);
    float w = getWidth(), h = getHeight();
+   float top = active() ? 0 : Ui.dp((Activity) getContext(), 14);
+   c.save();
+   c.translate(0, top);
    paint.setStyle(Paint.Style.FILL);
-   if ("eraser".equals(style)) {
-    paint.setColor(0xFFF2C9C0);
-    c.drawRoundRect(new RectF(w * 0.28f, h * 0.18f, w * 0.72f, h * 0.92f), 8, 8, paint);
-    paint.setColor(0xFFE8A598);
-    c.drawRect(w * 0.28f, h * 0.18f, w * 0.72f, h * 0.42f, paint);
-   } else if (InkCodec.HIGHLIGHTER.equals(style)) {
-    paint.setColor(0xFFF6D34A);
-    c.drawRoundRect(new RectF(w * 0.30f, h * 0.12f, w * 0.70f, h * 0.92f), 6, 6, paint);
-    paint.setColor(0xFFE0B000);
-    c.drawRect(w * 0.30f, h * 0.72f, w * 0.70f, h * 0.92f, paint);
-   } else if (InkCodec.PENCIL.equals(style)) {
-    paint.setColor(0xFFE8C27A);
-    Path p = new Path();
-    p.moveTo(w * 0.50f, h * 0.08f); p.lineTo(w * 0.68f, h * 0.28f); p.lineTo(w * 0.68f, h * 0.92f); p.lineTo(w * 0.32f, h * 0.92f); p.lineTo(w * 0.32f, h * 0.28f); p.close();
-    c.drawPath(p, paint);
-    paint.setColor(0xFF333333);
-    Path tip = new Path(); tip.moveTo(w * 0.50f, h * 0.08f); tip.lineTo(w * 0.58f, h * 0.20f); tip.lineTo(w * 0.42f, h * 0.20f); tip.close();
-    c.drawPath(tip, paint);
-   } else if (InkCodec.MARKER.equals(style)) {
-    paint.setColor(0xFF4A4E57);
-    c.drawRoundRect(new RectF(w * 0.28f, h * 0.16f, w * 0.72f, h * 0.92f), 7, 7, paint);
-    paint.setColor(state.color | 0xFF000000);
-    c.drawRect(w * 0.28f, h * 0.16f, w * 0.72f, h * 0.34f, paint);
-   } else {
-    paint.setColor(0xFFB0B6C0);
-    c.drawRoundRect(new RectF(w * 0.38f, h * 0.10f, w * 0.62f, h * 0.92f), 8, 8, paint);
-    paint.setColor(state.color | 0xFF000000);
-    c.drawCircle(w * 0.50f, h * 0.16f, w * 0.10f, paint);
-   }
+   paint.setShader(null);
+   float drawH = h - top;
+   if ("eraser".equals(style)) drawEraser(c, w, drawH);
+   else if (InkCodec.HIGHLIGHTER.equals(style)) drawHighlighter(c, w, drawH);
+   else if (InkCodec.PENCIL.equals(style)) drawPencil(c, w, drawH);
+   else if (InkCodec.MARKER.equals(style)) drawFountain(c, w, drawH);
+   else drawBallpoint(c, w, drawH);
    c.restore();
+  }
+
+  private void drawBallpoint(Canvas c, float w, float h) {
+   paint.setShader(new LinearGradient(w * 0.34f, 0, w * 0.66f, 0, 0xFF5C616A, 0xFFB7BDC6, Shader.TileMode.CLAMP));
+   c.drawRoundRect(new RectF(w * 0.34f, h * 0.28f, w * 0.66f, h), 7, 7, paint);
+   paint.setShader(null);
+   Path tip = new Path();
+   tip.moveTo(w * 0.50f, h * 0.04f);
+   tip.lineTo(w * 0.64f, h * 0.30f);
+   tip.lineTo(w * 0.36f, h * 0.30f);
+   tip.close();
+   paint.setColor(0xFFD5DAE0);
+   c.drawPath(tip, paint);
+   paint.setColor(state.color | 0xFF000000);
+   c.drawRoundRect(new RectF(w * 0.47f, h * 0.42f, w * 0.53f, h * 0.72f), 3, 3, paint);
+  }
+
+  private void drawPencil(Canvas c, float w, float h) {
+   paint.setShader(new LinearGradient(w * 0.34f, 0, w * 0.66f, 0, 0xFF6A7078, 0xFFC2C7CE, Shader.TileMode.CLAMP));
+   c.drawRect(w * 0.34f, h * 0.34f, w * 0.66f, h, paint);
+   paint.setShader(null);
+   Path wood = new Path();
+   wood.moveTo(w * 0.50f, h * 0.12f);
+   wood.lineTo(w * 0.66f, h * 0.36f);
+   wood.lineTo(w * 0.34f, h * 0.36f);
+   wood.close();
+   paint.setColor(0xFFE0B56A);
+   c.drawPath(wood, paint);
+   Path lead = new Path();
+   lead.moveTo(w * 0.50f, h * 0.12f);
+   lead.lineTo(w * 0.545f, h * 0.20f);
+   lead.lineTo(w * 0.455f, h * 0.20f);
+   lead.close();
+   paint.setColor(0xFF2A2A2C);
+   c.drawPath(lead, paint);
+  }
+
+  private void drawHighlighter(Canvas c, float w, float h) {
+   paint.setShader(new LinearGradient(w * 0.24f, 0, w * 0.76f, 0, 0xFF6F747C, 0xFFB4B9C0, Shader.TileMode.CLAMP));
+   c.drawRoundRect(new RectF(w * 0.24f, h * 0.34f, w * 0.76f, h), 4, 4, paint);
+   paint.setShader(null);
+   paint.setColor(0xFF5C6168);
+   c.drawRect(w * 0.30f, h * 0.26f, w * 0.70f, h * 0.36f, paint);
+   Path tip = new Path();
+   tip.moveTo(w * 0.28f, h * 0.28f);
+   tip.lineTo(w * 0.74f, h * 0.08f);
+   tip.lineTo(w * 0.74f, h * 0.22f);
+   tip.lineTo(w * 0.28f, h * 0.34f);
+   tip.close();
+   paint.setColor(0xFF1A1A1C);
+   c.drawPath(tip, paint);
+  }
+
+  private void drawFountain(Canvas c, float w, float h) {
+   paint.setShader(new LinearGradient(w * 0.32f, 0, w * 0.68f, 0, 0xFF5A6068, 0xFFC5CAD1, Shader.TileMode.CLAMP));
+   c.drawRoundRect(new RectF(w * 0.32f, h * 0.40f, w * 0.68f, h), 6, 6, paint);
+   paint.setShader(null);
+   paint.setColor(0xFF9AA1AA);
+   c.drawRect(w * 0.36f, h * 0.32f, w * 0.64f, h * 0.42f, paint);
+   Path nib = new Path();
+   nib.moveTo(w * 0.50f, h * 0.05f);
+   nib.lineTo(w * 0.64f, h * 0.34f);
+   nib.lineTo(w * 0.36f, h * 0.34f);
+   nib.close();
+   paint.setColor(0xFFE6E9ED);
+   c.drawPath(nib, paint);
+   paint.setColor(0xFF3A3A3C);
+   paint.setStrokeWidth(1.6f);
+   paint.setStyle(Paint.Style.STROKE);
+   c.drawLine(w * 0.50f, h * 0.10f, w * 0.50f, h * 0.30f, paint);
+   paint.setStyle(Paint.Style.FILL);
+   c.drawCircle(w * 0.50f, h * 0.24f, 2.2f, paint);
+   paint.setColor(state.color | 0xFF000000);
+   c.drawRoundRect(new RectF(w * 0.47f, h * 0.52f, w * 0.53f, h * 0.78f), 3, 3, paint);
+  }
+
+  private void drawEraser(Canvas c, float w, float h) {
+   paint.setShader(new LinearGradient(w * 0.24f, 0, w * 0.76f, 0, 0xFF6A6F76, 0xFFA8ADB4, Shader.TileMode.CLAMP));
+   Path body = new Path();
+   body.moveTo(w * 0.26f, h * 0.38f);
+   body.lineTo(w * 0.72f, h * 0.28f);
+   body.lineTo(w * 0.76f, h);
+   body.lineTo(w * 0.24f, h);
+   body.close();
+   c.drawPath(body, paint);
+   paint.setShader(null);
+   paint.setColor(0xFFF2F2F4);
+   Path cap = new Path();
+   cap.moveTo(w * 0.26f, h * 0.38f);
+   cap.lineTo(w * 0.72f, h * 0.28f);
+   cap.lineTo(w * 0.74f, h * 0.48f);
+   cap.lineTo(w * 0.25f, h * 0.56f);
+   cap.close();
+   c.drawPath(cap, paint);
   }
  }
 
@@ -314,30 +403,39 @@ final class MarkupUi {
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   ColorChip(Activity a, State state) { super(a); this.state = state; setClickable(true); }
   @Override protected void onDraw(Canvas c) {
-   float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - 2;
-   paint.setShader(new SweepGradient(cx, cy, new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000}, null));
+   float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - 1;
+   paint.setShader(new SweepGradient(cx, cy, new int[]{0xFFFF3B30, 0xFFFFCC00, 0xFF34C759, 0xFF5AC8FA, 0xFF007AFF, 0xFFAF52DE, 0xFFFF3B30}, null));
    paint.setStyle(Paint.Style.STROKE);
    paint.setStrokeWidth(Ui.dp((Activity) getContext(), 3));
    c.drawCircle(cx, cy, r - 2, paint);
    paint.setShader(null);
    paint.setStyle(Paint.Style.FILL);
+   paint.setColor(0xFF242426);
+   c.drawCircle(cx, cy, r - Ui.dp((Activity) getContext(), 5), paint);
    paint.setColor(state.color | 0xFF000000);
-   c.drawCircle(cx, cy, r - Ui.dp((Activity) getContext(), 6), paint);
+   c.drawCircle(cx, cy, r - Ui.dp((Activity) getContext(), 7), paint);
   }
  }
 
  static final class StrokePreview extends View {
   private final State state;
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  StrokePreview(Activity a, State state) { super(a); this.state = state; setBackground(Ui.shape(a, 0xFF32353B, 14)); }
+  StrokePreview(Activity a, State state) { super(a); this.state = state; setBackground(Ui.shape(a, 0xFF3A3A3C, 14)); }
   @Override protected void onDraw(Canvas c) {
    Path path = new Path();
-   path.moveTo(getWidth() * 0.08f, getHeight() * 0.62f);
-   path.cubicTo(getWidth() * 0.28f, getHeight() * 0.18f, getWidth() * 0.62f, getHeight() * 0.86f, getWidth() * 0.92f, getHeight() * 0.38f);
+   float y = getHeight() * 0.55f;
+   path.moveTo(getWidth() * 0.08f, y);
+   for (int i = 1; i <= 40; i++) {
+    float t = i / 40f;
+    float x = getWidth() * (0.08f + 0.84f * t);
+    float wave = (float) Math.sin(t * Math.PI * 2.0) * getHeight() * 0.22f;
+    path.lineTo(x, y + wave);
+   }
    paint.setStyle(Paint.Style.STROKE);
    paint.setStrokeCap(InkCodec.HIGHLIGHTER.equals(state.style) ? Paint.Cap.SQUARE : Paint.Cap.ROUND);
+   paint.setStrokeJoin(Paint.Join.ROUND);
    paint.setColor(state.ink());
-   paint.setStrokeWidth(Math.max(4f, state.width * Math.min(getWidth(), getHeight()) * 8f));
+   paint.setStrokeWidth(Math.max(3f, state.width * Math.min(getWidth(), getHeight()) * 7f));
    c.drawPath(path, paint);
   }
  }
@@ -348,20 +446,25 @@ final class MarkupUi {
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   WidthDots(Activity a, State state, Host host) { super(a); this.state = state; this.host = host; }
   @Override protected void onDraw(Canvas c) {
+   float h = getHeight(), r = h / 2f;
+   paint.setColor(0xFF48484A);
+   c.drawRoundRect(new RectF(0, 0, getWidth(), h), r, r, paint);
+   float t = Math.max(0f, Math.min(1f, (state.width - 0.004f) / 0.036f));
+   float thumb = r + t * (getWidth() - h);
+   paint.setColor(0xFFC7C7CC);
+   c.drawRoundRect(new RectF(0, 0, Math.max(h, thumb + r), h), r, r, paint);
    int n = 10;
-   float y = getHeight() / 2f;
-   int selected = Math.max(0, Math.min(n - 1, Math.round((state.width - 0.004f) / 0.004f)));
-   paint.setColor(0xFF3A3D44);
-   c.drawRoundRect(new RectF(0, y - 8, getWidth(), y + 8), 8, 8, paint);
    for (int i = 0; i < n; i++) {
-    float x = 16 + i * (getWidth() - 32) / (n - 1f);
-    paint.setColor(i <= selected ? Color.WHITE : 0xFF6B707A);
-    c.drawCircle(x, y, i == selected ? 8 : 3.4f, paint);
+    float x = r + i * (getWidth() - h) / (n - 1f);
+    paint.setColor(0x66FFFFFF);
+    c.drawCircle(x, r, Ui.dpf((Activity) getContext(), 2.5f), paint);
    }
+   paint.setColor(Color.WHITE);
+   c.drawCircle(thumb, r, Ui.dp((Activity) getContext(), 9), paint);
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
    if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
-    float t = Math.max(0f, Math.min(1f, (e.getX() - 16) / Math.max(1, getWidth() - 32)));
+    float t = Math.max(0f, Math.min(1f, e.getX() / Math.max(1, getWidth())));
     host.onWidth(0.004f + t * 0.036f);
     invalidate();
     return true;
@@ -376,18 +479,23 @@ final class MarkupUi {
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   OpacityBar(Activity a, State state, Host host) { super(a); this.state = state; this.host = host; }
   @Override protected void onDraw(Canvas c) {
-   float h = getHeight();
-   int cell = Math.max(6, Math.round(h / 2f));
+   float h = getHeight(), r = h / 2f;
+   Path clip = new Path();
+   clip.addRoundRect(new RectF(0, 0, getWidth(), h), r, r, Path.Direction.CW);
+   c.save();
+   c.clipPath(clip);
+   int cell = Math.max(5, Math.round(h / 3f));
    for (int y = 0; y < getHeight(); y += cell) for (int x = 0; x < getWidth(); x += cell) {
-    paint.setColor(((x / cell) + (y / cell)) % 2 == 0 ? 0xFFBDBDBD : 0xFFEEEEEE);
+    paint.setColor(((x / cell) + (y / cell)) % 2 == 0 ? 0xFF8E8E93 : 0xFF48484A);
     c.drawRect(x, y, x + cell, y + cell, paint);
    }
    paint.setShader(new LinearGradient(0, 0, getWidth(), 0, 0x00FFFFFF & state.color, state.color | 0xFF000000, Shader.TileMode.CLAMP));
-   c.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), h / 2f, h / 2f, paint);
+   c.drawRect(0, 0, getWidth(), h, paint);
    paint.setShader(null);
-   float x = state.opacity / 255f * getWidth();
+   c.restore();
+   float x = r + (state.opacity / 255f) * (getWidth() - h);
    paint.setColor(Color.WHITE);
-   c.drawCircle(Math.max(h / 2f, Math.min(getWidth() - h / 2f, x)), h / 2f, h / 2f - 1, paint);
+   c.drawCircle(x, r, Ui.dp((Activity) getContext(), 9), paint);
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
    if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
@@ -405,12 +513,18 @@ final class MarkupUi {
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   ColorGridView(Activity a, State state, Host host) { super(a); this.state = state; this.host = host; }
   @Override protected void onDraw(Canvas c) {
+   float radius = Ui.dp((Activity) getContext(), 14);
+   Path clip = new Path();
+   clip.addRoundRect(new RectF(0, 0, getWidth(), getHeight()), radius, radius, Path.Direction.CW);
+   c.save();
+   c.clipPath(clip);
    float cw = getWidth() / (float) ColorMath.COLS, ch = getHeight() / (float) ColorMath.ROWS;
+   paint.setStyle(Paint.Style.FILL);
    for (int r = 0; r < ColorMath.ROWS; r++) for (int col = 0; col < ColorMath.COLS; col++) {
     paint.setColor(ColorMath.gridColor(col, r));
-    float inset = r == 0 ? 1f : 0.6f;
-    c.drawRoundRect(new RectF(col * cw + inset, r * ch + inset, (col + 1) * cw - inset, (r + 1) * ch - inset), 3, 3, paint);
+    c.drawRect(col * cw, r * ch, (col + 1) * cw + 0.5f, (r + 1) * ch + 0.5f, paint);
    }
+   c.restore();
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
    if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {

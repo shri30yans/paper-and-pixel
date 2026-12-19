@@ -3,7 +3,8 @@ package com.photonotes;
 /** Android-free color helpers for the markup grid, ring, and opacity math. */
 final class ColorMath {
  static final int COLS = 12;
- static final int ROWS = 11;
+ static final int ROWS = 10;
+ static final float[] HUES = {180f, 210f, 240f, 270f, 300f, 0f, 24f, 38f, 54f, 78f, 120f, 150f};
 
  static int hsv(float h, float s, float v) {
   float hue = ((h % 360f) + 360f) % 360f;
@@ -45,10 +46,17 @@ final class ColorMath {
    int v = Math.round(255f * (1f - c / (float) (COLS - 1)));
    return 0xFF000000 | (v << 16) | (v << 8) | v;
   }
-  float hue = c * 360f / COLS;
-  float value = 1f - (r - 1) * 0.08f;
-  float sat = r < 8 ? 1f : 1f - (r - 7) * 0.22f;
-  return hsv(hue, sat, Math.max(0.18f, value));
+  float hue = HUES[c];
+  float t = (r - 1) / 8f;
+  float value, sat;
+  if (t < 0.45f) {
+   value = 0.42f + t * 1.15f;
+   sat = 0.78f + t * 0.40f;
+  } else {
+   value = 1f;
+   sat = 1f - (t - 0.45f) * 1.15f;
+  }
+  return hsv(hue, Math.max(0.22f, Math.min(1f, sat)), Math.max(0.38f, Math.min(1f, value)));
  }
 
  static int ringColor(float nx, float ny) {

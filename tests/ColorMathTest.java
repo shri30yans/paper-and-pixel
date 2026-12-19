@@ -7,8 +7,13 @@ public class ColorMathTest {
   if ((white & 0x00FFFFFF) != 0x00FFFFFF) throw new AssertionError("grid white");
   int black = ColorMath.gridColor(11, 0);
   if ((black & 0x00FFFFFF) != 0) throw new AssertionError("grid black");
-  int mid = ColorMath.gridColor(0, 1);
-  if (((mid >> 16) & 0xFF) < 200) throw new AssertionError("grid hue row");
+  if (ColorMath.ROWS != 10) throw new AssertionError("grid rows");
+  int cyan = ColorMath.gridColor(0, 5);
+  if (((cyan >> 8) & 0xFF) < 140 || (cyan & 0xFF) < 140) throw new AssertionError("grid cyan");
+  int pastel = ColorMath.gridColor(5, 9);
+  if (((pastel >> 16) & 0xFF) < 180) throw new AssertionError("bottom pastel");
+  int deep = ColorMath.gridColor(5, 1);
+  if (((deep >> 16) & 0xFF) > 180) throw new AssertionError("top shade");
   float[] hsv = ColorMath.rgbToHsv(0xFF00FF00);
   if (Math.abs(hsv[0] - 120f) > 1f) throw new AssertionError("green hue " + hsv[0]);
   if (ColorMath.ringColor(0.5f, 0.5f) != 0) throw new AssertionError("ring hole");
