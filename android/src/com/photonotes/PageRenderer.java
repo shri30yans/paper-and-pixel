@@ -33,6 +33,7 @@ final class PageRenderer {
   if (page != rotated) rotated.recycle();
   ScanProcessor.applyFilter(page, photo.filter);
   drawInk(page, InkCodec.decode(photo.ink));
+  drawShapes(page, ShapeCodec.decode(photo.shapes));
   drawMarks(page, MarkCodec.decode(photo.marks));
   drawStamps(context, page, StampCodec.decode(photo.stamps));
   drawCaption(page, photo);
@@ -113,6 +114,46 @@ final class PageRenderer {
    paint.setStrokeWidth(Math.max(2f, strokeWidth * chisel * taper));
    canvas.drawLine(x1, y1, x2, y2, paint);
   }
+ }
+
+ static void drawShapes(Bitmap page, ArrayList<ShapeCodec.Shape> shapes) {
+  if (shapes == null || shapes.isEmpty()) return;
+  Canvas canvas = new Canvas(page);
+  float min = Math.min(page.getWidth(), page.getHeight());
+  for (ShapeCodec.Shape shape : shapes) drawShape(canvas, shape, 0, 0, page.getWidth(), page.getHeight(), min);
+ }
+
+ static void drawShape(Canvas canvas, ShapeCodec.Shape shape, float left, float top, float width, float height, float min) {
+  if (shape == null) return;
+  Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  paint.setStyle(Paint.Style.STROKE);
+  paint.setStrokeJoin(Paint.Join.ROUND);
+  paint.setStrokeCap(Paint.Cap.ROUND);
+  paint.setColor(shape.color);
+  paint.setStrokeWidth(Math.max(2f, shape.width * min));
+  float x1 = left + shape.x1 * width, y1 = top + shape.y1 * height;
+  float x2 = left + shape.x2 * width, y2 = top + shape.y2 * height;
+  float cx = (x1 + x2) / 2f, cy = (y1 + y2) / 2f;
+  canvas.save();
+  canvas.rotate(shape.rotation, cx, cy);
+  if (ShapeCodec.LINE.equals(shape.type) || ShapeCodec.ARROW.equals(shape.type)) {
+   canvas.drawLine(x1, y1, x2, y2, paint);
+   if (ShapeCodec.ARROW.equals(shape.type)) {
+    float angle = (float) Math.atan2(y2 - y1, x2 - x1);
+    float len = Math.max(14f, paint.getStrokeWidth() * 4.2f);
+    Path head = new Path();
+    head.moveTo(x2, y2);
+    head.lineTo(x2 - len * (float) Math.cos(angle - 0.42f), y2 - len * (float) Math.sin(angle - 0.42f));
+    head.moveTo(x2, y2);
+    head.lineTo(x2 - len * (float) Math.cos(angle + 0.42f), y2 - len * (float) Math.sin(angle + 0.42f));
+    canvas.drawPath(head, paint);
+   }
+  } else if (ShapeCodec.OVAL.equals(shape.type)) {
+   canvas.drawOval(new RectF(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)), paint);
+  } else {
+   canvas.drawRect(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2), paint);
+  }
+  canvas.restore();
  }
 
  static void drawMarks(Bitmap page, ArrayList<MarkCodec.Mark> marks) {

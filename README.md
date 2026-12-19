@@ -77,6 +77,12 @@ javac -d /tmp/pdf-maker-tests android/src/com/photonotes/MarkupPresets.java test
 java -cp /tmp/pdf-maker-tests com.photonotes.MarkupPresetsTest
 javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/MarkupSession.java tests/MarkupSessionTest.java
 java -cp /tmp/pdf-maker-tests com.photonotes.MarkupSessionTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/ShapeCodec.java tests/ShapeCodecTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.ShapeCodecTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/ShapeCodec.java android/src/com/photonotes/LassoMath.java tests/LassoMathTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.LassoMathTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/ShapeCodec.java android/src/com/photonotes/InkHistory.java android/src/com/photonotes/MarkupHistory.java tests/MarkupHistoryTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.MarkupHistoryTest
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```

@@ -26,12 +26,12 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private int index;
  private PageCanvas canvas;
  private TextView counter;
- private LinearLayout toolStripBar, textBar, filterBar, markBar, stampBar, markupTray, markupBar, markupPopover, colorSheet, dateChip;
- private View finishBar, toolsHost;
+ private LinearLayout toolStripBar, textBar, filterBar, markBar, stampBar, markupTray, markupBar, markupPopover, shapesPopover, colorSheet, dateChip, selectionBar;
+ private View finishBar, toolsHost, undoBtn, redoBtn;
  private Bitmap shown;
  private boolean dateOnStamp, eyedropper;
  private final MarkupUi.State markup = new MarkupUi.State();
- private String inkSnapshot = "";
+ private String inkSnapshot = "", shapesSnapshot = "";
 
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
@@ -168,6 +168,16 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   popLp.setMargins(Ui.dp(this, 16), 0, 0, Ui.dp(this, 168));
   root.addView(markupPopover, popLp);
 
+  shapesPopover = MarkupUi.shapesPopover(this, markup, host);
+  shapesPopover.setVisibility(View.GONE);
+  FrameLayout.LayoutParams shapePopLp = new FrameLayout.LayoutParams(Ui.dp(this, 280), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+  shapePopLp.setMargins(0, 0, 0, Ui.dp(this, 168));
+  root.addView(shapesPopover, shapePopLp);
+
+  selectionBar = selectionActions();
+  selectionBar.setVisibility(View.GONE);
+  root.addView(selectionBar, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
+
   colorSheet = MarkupUi.colorSheet(this, markup, host, () -> colorSheet.setVisibility(View.GONE));
   colorSheet.setVisibility(View.GONE);
   FrameLayout.LayoutParams colorLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
@@ -176,8 +186,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
 
   markupTray = MarkupUi.tray(this, markup, host, this::toggleColorSheet);
   markupTray.setVisibility(View.GONE);
-  FrameLayout.LayoutParams trayLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-  trayLp.bottomMargin = Ui.dp(this, 64);
+  FrameLayout.LayoutParams trayLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+  trayLp.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 64));
   root.addView(markupTray, trayLp);
 
   markupBar = Ui.row(this);
@@ -186,15 +196,21 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   cancel.setTextColor(0xFFFFC107);
   cancel.setOnClickListener(v -> cancelInk());
   cancel.setContentDescription("Cancel");
-  TextView markupTitle = Ui.light(this, "Markup", 16, true);
-  markupTitle.setGravity(Gravity.CENTER);
+  LinearLayout history = Ui.row(this);
+  history.setGravity(Gravity.CENTER);
+  undoBtn = Icons.button(this, Icons.UNDO, Color.WHITE, 40, 20, this::undoMarkup);
+  undoBtn.setContentDescription("Undo");
+  redoBtn = Icons.button(this, Icons.REDO, Color.WHITE, 40, 20, this::redoMarkup);
+  redoBtn.setContentDescription("Redo");
+  history.addView(undoBtn, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
+  history.addView(redoBtn, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
   TextView done = Ui.light(this, "Done", 16, true);
   done.setTextColor(0xFFFFC107);
   done.setGravity(Gravity.RIGHT);
   done.setOnClickListener(v -> endInk());
   done.setContentDescription("Done");
   markupBar.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1));
-  markupBar.addView(markupTitle, new LinearLayout.LayoutParams(0, -2, 1));
+  markupBar.addView(history, new LinearLayout.LayoutParams(0, -2, 1));
   markupBar.addView(done, new LinearLayout.LayoutParams(0, -2, 1));
   markupBar.setVisibility(View.GONE);
   root.addView(markupBar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -288,21 +304,154 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private MarkupUi.Host markupHost() {
   return new MarkupUi.Host() {
    public void onTool(String style) { selectMarkupTool(style); }
-   public void onUndo() { canvas.undo(); }
-   public void onColor(int color) { applyMarkupStyle(); }
+   public void onUndo() { undoMarkup(); }
+   public void onColor(int color) {
+    if (canvas.hasSelection()) canvas.recolorSelection(markup.ink());
+    applyMarkupStyle();
+   }
    public void onWidth(float width) { markup.width = width; applyMarkupStyle(); }
-   public void onOpacity(int opacity) { markup.opacity = opacity; applyMarkupStyle(); }
+   public void onOpacity(int opacity) { markup.opacity = opacity; applyMarkupStyle(); if (canvas.hasSelection()) canvas.recolorSelection(markup.ink()); }
    public void onResetTool() {
     markup.width = InkCodec.defaultWidth(markup.style);
     markup.opacity = InkCodec.defaultOpacity(markup.style);
     applyMarkupStyle();
    }
    public void onEyedropper() { startEyedropper(); }
+   public void onLasso() { selectLasso(); }
+   public void onShapes() { selectShapes(); }
+   public void onShapeType(String type) {
+    markup.shapeType = ShapeCodec.normalize(type);
+    canvas.setShapeType(markup.shapeType);
+    MarkupUi.refreshShapesPopover(shapesPopover, markup);
+    refreshTray();
+   }
+   public void onShapeDefault() {
+    markup.width = ShapeCodec.defaultWidth();
+    markup.opacity = 255;
+    applyMarkupStyle();
+    MarkupUi.refreshShapesPopover(shapesPopover, markup);
+   }
   };
+ }
+
+ private void refreshTray() {
+  if (markupTray == null) return;
+  markupTray.invalidate();
+  invalidateTree(markupTray);
+ }
+
+ private void invalidateTree(View view) {
+  view.invalidate();
+  if (view instanceof android.view.ViewGroup) {
+   android.view.ViewGroup group = (android.view.ViewGroup) view;
+   for (int i = 0; i < group.getChildCount(); i++) invalidateTree(group.getChildAt(i));
+  }
+ }
+
+ private void undoMarkup() { canvas.undo(); refreshHistoryButtons(); }
+ private void redoMarkup() { canvas.redo(); refreshHistoryButtons(); }
+
+ private void refreshHistoryButtons() {
+  paintHistory(undoBtn, canvas != null && canvas.canUndo());
+  paintHistory(redoBtn, canvas != null && canvas.canRedo());
+ }
+
+ private void paintHistory(View button, boolean enabled) {
+  if (!(button instanceof Icons.IconView)) return;
+  button.setEnabled(enabled);
+  button.setAlpha(enabled ? 1f : 0.35f);
+ }
+
+ private LinearLayout selectionActions() {
+  LinearLayout bar = Ui.row(this);
+  bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+  bar.setBackground(Ui.shape(this, 0xFF2C2C2E, 16));
+  bar.addView(selectionAction("Colour", Icons.MARK, () -> { colorSheet.setVisibility(View.VISIBLE); MarkupUi.refreshColorSheet(colorSheet, markup); }));
+  bar.addView(selectionAction("Copy", Icons.COPY, () -> canvas.copySelection()));
+  bar.addView(selectionAction("Cut", Icons.CUT, () -> canvas.cutSelection()));
+  bar.addView(selectionAction("Delete", Icons.DELETE, () -> canvas.deleteSelection()));
+  return bar;
+ }
+
+ private View selectionAction(String label, int icon, Runnable action) {
+  LinearLayout box = Ui.column(this);
+  box.setGravity(Gravity.CENTER);
+  box.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+  box.setMinimumWidth(Ui.dp(this, 58));
+  View glyph;
+  if ("Colour".equals(label)) {
+   View dot = new View(this);
+   dot.setBackground(Ui.shape(this, markup.color | 0xFF000000, 12));
+   dot.setTag("colourDot");
+   glyph = dot;
+  } else glyph = new Icons.IconView(this, icon, Color.WHITE, 20);
+  box.addView(glyph, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+  TextView t = Ui.light(this, label, 11, false);
+  t.setGravity(Gravity.CENTER);
+  t.setSingleLine(true);
+  t.setPadding(0, Ui.dp(this, 4), 0, 0);
+  box.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 54), -2));
+  box.setOnClickListener(v -> action.run());
+  box.setContentDescription(label);
+  box.setClickable(true);
+  return box;
+ }
+
+ private void placeSelectionBar() {
+  if (selectionBar == null || canvas == null) return;
+  float[] box = canvas.hasSelection() && "lasso".equals(canvas.markupTool()) ? canvas.selectionViewBounds() : null;
+  if (box == null) { selectionBar.setVisibility(View.GONE); return; }
+  selectionBar.setVisibility(View.VISIBLE);
+  selectionBar.bringToFront();
+  selectionBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+  int w = selectionBar.getMeasuredWidth(), h = selectionBar.getMeasuredHeight();
+  FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) selectionBar.getLayoutParams();
+  lp.leftMargin = Math.max(Ui.dp(this, 12), Math.min(canvas.getWidth() - w - Ui.dp(this, 12), Math.round((box[0] + box[2]) / 2f - w / 2f)));
+  lp.topMargin = Math.max(Ui.dp(this, 72), Math.round(box[1] - h - Ui.dp(this, 12)) + canvas.getTop());
+  selectionBar.setLayoutParams(lp);
+  View dot = selectionBar.findViewWithTag("colourDot");
+  if (dot == null) {
+   for (int i = 0; i < selectionBar.getChildCount(); i++) {
+    View child = selectionBar.getChildAt(i);
+    if (child instanceof LinearLayout && ((LinearLayout) child).getChildCount() > 0) {
+     View maybe = ((LinearLayout) child).getChildAt(0);
+     if ("colourDot".equals(maybe.getTag())) maybe.setBackground(Ui.shape(this, markup.color | 0xFF000000, 12));
+    }
+   }
+  }
+ }
+
+ private void selectLasso() {
+  markup.lasso = true; markup.shapes = false; markup.eraser = false;
+  markupPopover.setVisibility(View.GONE);
+  shapesPopover.setVisibility(View.GONE);
+  colorSheet.setVisibility(View.GONE);
+  canvas.setMarkupTool("lasso");
+  if (canvas.hasClipboard() && !canvas.hasSelection()) canvas.pasteClipboard();
+  refreshTray();
+  placeSelectionBar();
+ }
+
+ private void selectShapes() {
+  boolean same = markup.shapes;
+  markup.shapes = true; markup.lasso = false; markup.eraser = false;
+  markupPopover.setVisibility(View.GONE);
+  colorSheet.setVisibility(View.GONE);
+  canvas.setMarkupTool("shapes");
+  canvas.setShapeType(markup.shapeType);
+  shapesPopover.setVisibility(same && shapesPopover.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+  if (shapesPopover.getVisibility() == View.VISIBLE) shapesPopover.bringToFront();
+  MarkupUi.refreshShapesPopover(shapesPopover, markup);
+  refreshTray();
+  placeSelectionBar();
  }
 
  private void selectMarkupTool(String style) {
   boolean same = ("eraser".equals(style) && markup.eraser) || (!markup.eraser && style.equals(markup.style) && !"eraser".equals(style));
+  markup.lasso = false;
+  markup.shapes = false;
+  shapesPopover.setVisibility(View.GONE);
+  canvas.setMarkupTool("eraser".equals(style) ? "eraser" : "pen");
   if ("eraser".equals(style)) {
    markup.eraser = true;
    canvas.setEraser(true);
@@ -323,15 +472,18 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   }
   colorSheet.setVisibility(View.GONE);
   MarkupUi.refreshPopover(markupPopover, markup);
-  markupTray.invalidate();
-  for (int i = 0; i < markupTray.getChildCount(); i++) markupTray.getChildAt(i).invalidate();
+  refreshTray();
+  placeSelectionBar();
  }
 
  private void applyMarkupStyle() {
   canvas.setInkStyle(markup.ink(), markup.width, markup.style);
+  if (markup.shapes) canvas.setMarkupTool("shapes");
+  else if (markup.lasso) canvas.setMarkupTool("lasso");
   MarkupUi.refreshPopover(markupPopover, markup);
+  MarkupUi.refreshShapesPopover(shapesPopover, markup);
   MarkupUi.refreshColorSheet(colorSheet, markup);
-  if (markupTray != null) for (int i = 0; i < markupTray.getChildCount(); i++) markupTray.getChildAt(i).invalidate();
+  refreshTray();
  }
 
  private void toggleColorSheet() {
@@ -365,6 +517,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private void cancelInk() {
   eyedropper = false;
   photo().ink = MarkupSession.cancel(inkSnapshot);
+  photo().shapes = MarkupSession.cancel(shapesSnapshot);
   save();
   hideBars();
   showEditorChrome(true);
@@ -398,11 +551,12 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private void showEditable() {
   ReportStore.Photo p = photo();
   ReportStore.Photo bare = p.copy();
-  bare.ink = ""; bare.caption = ""; bare.marks = ""; bare.stamps = "";
+  bare.ink = ""; bare.caption = ""; bare.marks = ""; bare.stamps = ""; bare.shapes = "";
   Bitmap next = PageRenderer.compose(this, bare, 1600, report.dateStamp);
   canvas.setPage(next);
   shown = next;
   canvas.setStrokes(InkCodec.decode(p.ink));
+  canvas.setShapes(ShapeCodec.decode(p.shapes));
   canvas.setMarks(MarkCodec.decode(p.marks));
   canvas.setStamps(StampCodec.decode(p.stamps));
   canvas.setCaption(p.caption, p.captionX, p.captionY, p.captionSize, p.captionColor);
@@ -421,6 +575,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (report == null || report.photos.isEmpty()) return;
   ReportStore.Photo p = photo();
   p.ink = InkCodec.encode(canvas.strokes());
+  p.shapes = ShapeCodec.encode(canvas.shapes());
   p.marks = MarkCodec.encode(canvas.marks());
   p.stamps = StampCodec.encode(canvas.stamps());
   p.caption = canvas.caption();
@@ -452,22 +607,29 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (markupTray != null) markupTray.setVisibility(View.GONE);
   if (markupBar != null) markupBar.setVisibility(View.GONE);
   if (markupPopover != null) markupPopover.setVisibility(View.GONE);
+  if (shapesPopover != null) shapesPopover.setVisibility(View.GONE);
+  if (selectionBar != null) selectionBar.setVisibility(View.GONE);
   if (colorSheet != null) colorSheet.setVisibility(View.GONE);
  }
 
  private void startInk() {
   persistVisible(); showEditable(); hideBars();
   inkSnapshot = MarkupSession.snapshot(photo().ink);
+  shapesSnapshot = MarkupSession.snapshot(photo().shapes);
   eyedropper = false;
   markup.eraser = false;
+  markup.lasso = false;
+  markup.shapes = false;
   markup.style = InkCodec.PEN;
   markup.width = InkCodec.defaultWidth(InkCodec.PEN);
   markup.opacity = 255;
   canvas.setMode(PageCanvas.MODE_INK);
+  canvas.setMarkupTool("pen");
   applyMarkupStyle();
   showEditorChrome(false);
   markupTray.setVisibility(View.VISIBLE);
   markupBar.setVisibility(View.VISIBLE);
+  refreshHistoryButtons();
  }
  private void endInk() { persistVisible(); photo().ink = MarkupSession.done(photo().ink); save(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
@@ -524,6 +686,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   persistVisible();
   ReportStore.Photo p = photo();
   p.ink = InkCodec.encode(InkCodec.rotate(InkCodec.decode(p.ink), 90));
+  p.shapes = ShapeCodec.encode(ShapeCodec.rotate(ShapeCodec.decode(p.shapes), 90));
   p.marks = MarkCodec.encode(MarkCodec.rotate(MarkCodec.decode(p.marks), 90));
   p.stamps = StampCodec.encode(StampCodec.rotate(StampCodec.decode(p.stamps), 90));
   float[] cap = CaptionMath.rotate(p.captionX, p.captionY, 90);
@@ -643,6 +806,8 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  @Override public void onMarksChanged() { persistVisible(); }
  @Override public void onStampsChanged() { persistVisible(); }
  @Override public void onColorSampled(int color) { finishEyedropper(color); }
+ @Override public void onSelectionChanged() { placeSelectionBar(); refreshHistoryButtons(); }
+ @Override public void onHistoryChanged() { refreshHistoryButtons(); }
 
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
@@ -650,7 +815,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (report == null) { finish(); return; }
   if (request == SCAN && result == RESULT_OK) {
    ReportStore.Photo p = photo();
-   p.ink = ""; p.marks = ""; p.rotation = 0;
+   p.ink = ""; p.marks = ""; p.shapes = ""; p.rotation = 0;
    save();
   } else if (request == REORDER && result == RESULT_OK && data != null) {
    int[] order = data.getIntArrayExtra("order");

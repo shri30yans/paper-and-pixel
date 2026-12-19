@@ -10,7 +10,7 @@ import java.util.UUID;
 
 final class ReportStore {
  static final class Photo {
-  String file, caption, source, ink, filter, marks, stamps, kind, capturedAt;
+  String file, caption, source, ink, filter, marks, stamps, shapes, kind, capturedAt;
   float left, top, right, bottom;
   float captionX, captionY, captionSize;
   int captionColor, rotation;
@@ -21,14 +21,14 @@ final class ReportStore {
    captionX = CaptionMath.DEFAULT_X; captionY = CaptionMath.DEFAULT_Y;
    captionSize = CaptionMath.DEFAULT_SIZE; captionColor = CaptionMath.DEFAULT_COLOR;
    ink = ""; filter = "original"; rotation = 0;
-   marks = ""; stamps = ""; kind = "page"; capturedAt = "";
+   marks = ""; stamps = ""; shapes = ""; kind = "page"; capturedAt = "";
   }
 
   Photo copy() {
    Photo p = new Photo(file, caption, left, top, right, bottom);
    p.source = source; p.ink = ink; p.filter = filter; p.rotation = rotation;
    p.captionX = captionX; p.captionY = captionY; p.captionSize = captionSize; p.captionColor = captionColor;
-   p.marks = marks; p.stamps = stamps; p.kind = kind; p.capturedAt = capturedAt;
+   p.marks = marks; p.stamps = stamps; p.shapes = shapes; p.kind = kind; p.capturedAt = capturedAt;
    return p;
   }
 
@@ -40,6 +40,7 @@ final class ReportStore {
    o.put("captionColor", captionColor); o.put("ink", ink == null ? "" : ink);
    o.put("filter", filter == null ? "original" : filter); o.put("rotation", rotation);
    o.put("marks", marks == null ? "" : marks); o.put("stamps", stamps == null ? "" : stamps);
+   o.put("shapes", shapes == null ? "" : shapes);
    o.put("kind", kind == null ? "page" : kind); o.put("capturedAt", capturedAt == null ? "" : capturedAt);
    return o;
   }
@@ -56,6 +57,7 @@ final class ReportStore {
    photo.rotation = ((p.optInt("rotation", 0) % 360) + 360) % 360;
    photo.marks = p.optString("marks", "");
    photo.stamps = p.optString("stamps", "");
+   photo.shapes = p.optString("shapes", "");
    photo.kind = p.optString("kind", "page");
    photo.capturedAt = p.optString("capturedAt", "");
    return photo;

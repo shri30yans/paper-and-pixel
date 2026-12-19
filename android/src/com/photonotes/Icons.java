@@ -16,7 +16,8 @@ final class Icons {
    CROP = 7, INK = 8, TEXT = 9, ROTATE = 10, DELETE = 11, CHEVRON_UP = 12, CHEVRON_DOWN = 13,
    FILTERS = 14, REORDER = 15, ADD = 16, CHECK = 17, CAMERA = 18, RETAKE = 19, RESET = 20,
    SHARE = 21, PLUS = 22, MORE = 23, UNDO = 24, CLEAR = 25, DOC = 26,
-   UNLOCK = 28, SIGN = 29, MARK = 30, SETTINGS = 31, SAVE = 32, TUNE = 33, COMPRESS = 34, IMPORT = 35, DROPPER = 36;
+   UNLOCK = 28, SIGN = 29, MARK = 30, SETTINGS = 31, SAVE = 32, TUNE = 33, COMPRESS = 34, IMPORT = 35, DROPPER = 36,
+   LASSO = 37, SHAPES = 38, REDO = 39, COPY = 40, CUT = 41, RESIZE = 42;
 
  static View button(Activity a, int icon, int color, int sizeDp, Runnable action) {
   return button(a, icon, color, sizeDp, 22, action);
@@ -233,6 +234,30 @@ final class Icons {
     c.drawRoundRect(new RectF(4, 7, 20, 18.5f), 2, 2, paint);
     c.drawLine(12, 4.5f, 12, 13.5f, paint);
     p.moveTo(8.5f, 10); p.lineTo(12, 13.8f); p.lineTo(15.5f, 10); c.drawPath(p, paint);
+    break;
+   case LASSO:
+    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.2f, 1.8f}, 0));
+    c.drawOval(new RectF(5.2f, 4.8f, 18.8f, 16.6f), paint);
+    paint.setPathEffect(null);
+    c.drawLine(12, 16.4f, 12, 20.2f, paint);
+    break;
+   case SHAPES:
+    p.moveTo(7.2f, 16.8f); p.lineTo(12, 6.4f); p.lineTo(16.8f, 16.8f); p.close(); c.drawPath(p, paint);
+    break;
+   case REDO:
+    c.drawArc(new RectF(5, 6, 19, 20), 110, 230, false, paint); p.moveTo(19, 6); p.lineTo(19, 11); p.lineTo(14, 10); c.drawPath(p, paint); break;
+   case COPY:
+    c.drawRoundRect(new RectF(8, 7, 18.5f, 19), 1.6f, 1.6f, paint);
+    c.drawRoundRect(new RectF(5.5f, 4.5f, 16, 16.5f), 1.6f, 1.6f, paint);
+    break;
+   case RESIZE:
+    c.drawLine(7, 17, 17, 7, paint);
+    p.moveTo(13.2f, 7); p.lineTo(17, 7); p.lineTo(17, 10.8f); c.drawPath(p, paint);
+    p.reset(); p.moveTo(10.8f, 17); p.lineTo(7, 17); p.lineTo(7, 13.2f); c.drawPath(p, paint);
+    break;
+   case CUT:
+    c.drawCircle(8, 16.5f, 2.3f, paint); c.drawCircle(16, 16.5f, 2.3f, paint);
+    c.drawLine(9.6f, 14.8f, 16.8f, 5.4f, paint); c.drawLine(14.4f, 14.8f, 7.2f, 5.4f, paint);
     break;
    case DROPPER:
     p.moveTo(14.5f, 4.5f); p.lineTo(19.5f, 9.5f); p.lineTo(16.8f, 12.2f); p.lineTo(11.8f, 7.2f); p.close(); c.drawPath(p, paint);

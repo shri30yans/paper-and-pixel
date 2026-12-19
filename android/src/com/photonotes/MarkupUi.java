@@ -26,6 +26,10 @@ final class MarkupUi {
   void onOpacity(int opacity);
   void onResetTool();
   void onEyedropper();
+  void onLasso();
+  void onShapes();
+  void onShapeType(String type);
+  void onShapeDefault();
  }
 
  static final class State {
@@ -34,38 +38,110 @@ final class MarkupUi {
   float width = InkCodec.defaultWidth(InkCodec.PEN);
   int opacity = 255;
   boolean eraser;
+  boolean lasso;
+  boolean shapes;
+  String shapeType = ShapeCodec.LINE;
   int ink() { return InkCodec.withOpacity(color, opacity); }
  }
 
  static LinearLayout tray(Activity a, State state, Host host, Runnable openColor) {
   LinearLayout bar = Ui.row(a);
-  bar.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-  bar.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), 0);
-  bar.setBackground(Ui.shape(a, 0xFF242426, 16));
+  bar.setGravity(Gravity.CENTER_VERTICAL);
+  bar.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+  bar.setBackground(Ui.shape(a, 0xFF242426, 22));
   bar.setClipChildren(false);
   bar.setClipToPadding(false);
+  android.widget.HorizontalScrollView pens = new android.widget.HorizontalScrollView(a);
+  pens.setHorizontalScrollBarEnabled(false);
+  LinearLayout penRow = Ui.row(a);
+  penRow.setGravity(Gravity.BOTTOM);
   String[] styles = {InkCodec.PEN, InkCodec.PENCIL, InkCodec.HIGHLIGHTER, InkCodec.MARKER, "eraser"};
   for (String style : styles) {
    PenView pen = new PenView(a, style, state);
    pen.setOnClickListener(v -> host.onTool(style));
-   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 78));
-   lp.setMargins(Ui.dp(a, 3), 0, Ui.dp(a, 3), 0);
-   bar.addView(pen, lp);
+   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 72));
+   lp.setMargins(Ui.dp(a, 2), 0, Ui.dp(a, 2), 0);
+   penRow.addView(pen, lp);
   }
+  pens.addView(penRow);
+  bar.addView(pens, new LinearLayout.LayoutParams(0, Ui.dp(a, 72), 1));
   bar.addView(divider(a));
-  View undo = Icons.button(a, Icons.UNDO, 0xFFD0D0D4, 36, 18, host::onUndo);
-  undo.setContentDescription("Undo");
-  LinearLayout.LayoutParams undoLp = new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36));
-  undoLp.bottomMargin = Ui.dp(a, 16);
-  bar.addView(undo, undoLp);
+  ToolIcon lasso = new ToolIcon(a, Icons.LASSO, state, "lasso");
+  lasso.setContentDescription("Lasso");
+  lasso.setOnClickListener(v -> host.onLasso());
+  bar.addView(lasso, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+  ToolIcon shapes = new ToolIcon(a, Icons.SHAPES, state, "shapes");
+  shapes.setContentDescription("Shapes");
+  shapes.setOnClickListener(v -> host.onShapes());
+  LinearLayout.LayoutParams shapeLp = new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40));
+  shapeLp.leftMargin = Ui.dp(a, 6);
+  bar.addView(shapes, shapeLp);
   bar.addView(divider(a));
   ColorChip chip = new ColorChip(a, state);
   chip.setContentDescription("Color picker");
   chip.setOnClickListener(v -> openColor.run());
-  LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34));
-  chipLp.bottomMargin = Ui.dp(a, 17);
-  bar.addView(chip, chipLp);
+  bar.addView(chip, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
   return bar;
+ }
+
+ static LinearLayout shapesPopover(Activity a, State state, Host host) {
+  LinearLayout card = Ui.column(a);
+  card.setBackground(Ui.shape(a, 0xFF2C2C2E, 22));
+  card.setPadding(Ui.dp(a, 18), Ui.dp(a, 16), Ui.dp(a, 18), Ui.dp(a, 16));
+  TextView title = Ui.light(a, "Shapes", 18, true);
+  title.setGravity(Gravity.CENTER);
+  card.addView(title);
+  LinearLayout row = Ui.row(a);
+  row.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 8));
+  String[] types = {ShapeCodec.LINE, ShapeCodec.RECT, ShapeCodec.OVAL, ShapeCodec.ARROW};
+  int[] icons = {Icons.SHAPES, Icons.CROP, Icons.MARK, Icons.NEXT};
+  for (int i = 0; i < types.length; i++) {
+   final String type = types[i];
+   ShapeChoice choice = new ShapeChoice(a, type, icons[i], state);
+   choice.setContentDescription(type);
+   choice.setOnClickListener(v -> host.onShapeType(type));
+   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(a, 52), 1);
+   lp.setMargins(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+   row.addView(choice, lp);
+  }
+  card.addView(row);
+  LinearLayout widthHead = Ui.row(a);
+  widthHead.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 8));
+  widthHead.addView(Ui.light(a, "Width", 15, true), new LinearLayout.LayoutParams(0, -2, 1));
+  TextView reset = Ui.light(a, "Default", 14, true);
+  reset.setTextColor(0xFFE5A93B);
+  reset.setContentDescription("Default");
+  reset.setOnClickListener(v -> host.onShapeDefault());
+  widthHead.addView(reset);
+  card.addView(widthHead);
+  WidthDots dots = new WidthDots(a, state, host);
+  dots.setTag("dots");
+  card.addView(dots, new LinearLayout.LayoutParams(-1, Ui.dp(a, 22)));
+  LinearLayout opacityHead = Ui.row(a);
+  opacityHead.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 8));
+  opacityHead.addView(Ui.light(a, "Opacity", 15, true), new LinearLayout.LayoutParams(0, -2, 1));
+  TextView pct = Ui.light(a, ColorMath.opacityPercent(state.ink()) + "%", 14, true);
+  pct.setTag("opacity");
+  opacityHead.addView(pct);
+  card.addView(opacityHead);
+  OpacityBar opacity = new OpacityBar(a, state, host);
+  opacity.setTag("opacityBar");
+  card.addView(opacity, new LinearLayout.LayoutParams(-1, Ui.dp(a, 22)));
+  return card;
+ }
+
+ static void refreshShapesPopover(LinearLayout card, State state) {
+  View dots = card.findViewWithTag("dots");
+  if (dots != null) dots.invalidate();
+  TextView pct = card.findViewWithTag("opacity");
+  if (pct != null) pct.setText(ColorMath.opacityPercent(state.ink()) + "%");
+  View bar = card.findViewWithTag("opacityBar");
+  if (bar != null) bar.invalidate();
+  for (int i = 0; i < card.getChildCount(); i++) card.getChildAt(i).invalidate();
+  if (card.getChildCount() > 1 && card.getChildAt(1) instanceof LinearLayout) {
+   LinearLayout row = (LinearLayout) card.getChildAt(1);
+   for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate();
+  }
  }
 
  private static View divider(Activity a) {
@@ -291,7 +367,10 @@ final class MarkupUi {
    if (InkCodec.MARKER.equals(style)) return "Fountain pen";
    return "Ballpoint pen";
   }
-  private boolean active() { return "eraser".equals(style) ? state.eraser : !state.eraser && style.equals(state.style); }
+  private boolean active() {
+   if (state.lasso || state.shapes) return false;
+   return "eraser".equals(style) ? state.eraser : !state.eraser && style.equals(state.style);
+  }
   @Override protected void onDraw(Canvas c) {
    float w = getWidth(), h = getHeight();
    float top = active() ? 0 : Ui.dp((Activity) getContext(), 14);
@@ -622,6 +701,78 @@ final class MarkupUi {
    }
    if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) dragMode = 0;
    return true;
+  }
+ }
+
+ static final class ToolIcon extends View {
+  private final int icon;
+  private final State state;
+  private final String tool;
+  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  ToolIcon(Activity a, int icon, State state, String tool) {
+   super(a); this.icon = icon; this.state = state; this.tool = tool; setClickable(true);
+  }
+  private boolean active() { return "lasso".equals(tool) ? state.lasso : state.shapes; }
+  @Override protected void onDraw(Canvas c) {
+   if (active()) {
+    paint.setStyle(Paint.Style.FILL);
+    paint.setColor(0xFF4A3F2B);
+    c.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), Ui.dp((Activity) getContext(), 10), Ui.dp((Activity) getContext(), 10), paint);
+   }
+   paint.setStyle(Paint.Style.STROKE);
+   paint.setStrokeWidth(2.2f);
+   paint.setStrokeCap(Paint.Cap.ROUND);
+   paint.setStrokeJoin(Paint.Join.ROUND);
+   paint.setColor(Color.WHITE);
+   float glyph = Math.min(getWidth(), getHeight()) * 0.62f;
+   c.save();
+   c.translate((getWidth() - glyph) / 2f, (getHeight() - glyph) / 2f);
+   c.scale(glyph / 24f, glyph / 24f);
+   if ("shapes".equals(tool) && active()) drawActiveShape(c, paint, state.shapeType);
+   else if ("shapes".equals(tool)) drawShapesGlyph(c, paint);
+   else Icons.drawIcon(c, icon, paint);
+   c.restore();
+  }
+  private void drawShapesGlyph(Canvas c, Paint paint) {
+   Path tri = new Path();
+   tri.moveTo(8.2f, 15.6f); tri.lineTo(12f, 7.2f); tri.lineTo(15.8f, 15.6f); tri.close();
+   c.drawPath(tri, paint);
+   c.drawRoundRect(new RectF(4.4f, 13.6f, 10.2f, 19.2f), 1.1f, 1.1f, paint);
+   c.drawOval(new RectF(13.4f, 13.8f, 19.6f, 19.2f), paint);
+  }
+  private void drawActiveShape(Canvas c, Paint paint, String type) {
+   if (ShapeCodec.RECT.equals(type)) c.drawRoundRect(new RectF(5, 7, 19, 17), 1.5f, 1.5f, paint);
+   else if (ShapeCodec.OVAL.equals(type)) c.drawOval(new RectF(4.5f, 7, 19.5f, 17), paint);
+   else if (ShapeCodec.ARROW.equals(type)) {
+    c.drawLine(6, 17, 17, 7, paint); c.drawLine(17, 7, 12.5f, 7.4f, paint); c.drawLine(17, 7, 16.4f, 11.4f, paint);
+   } else c.drawLine(6, 17, 18, 7, paint);
+  }
+ }
+
+ static final class ShapeChoice extends View {
+  private final String type;
+  private final State state;
+  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  ShapeChoice(Activity a, String type, int icon, State state) {
+   super(a); this.type = type; this.state = state; setClickable(true);
+  }
+  @Override protected void onDraw(Canvas c) {
+   boolean on = type.equals(state.shapeType);
+   paint.setStyle(Paint.Style.FILL);
+   paint.setColor(on ? 0xFF4A3F2B : 0xFF3A3A3C);
+   c.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), Ui.dp((Activity) getContext(), 12), Ui.dp((Activity) getContext(), 12), paint);
+   paint.setStyle(Paint.Style.STROKE);
+   paint.setStrokeWidth(2.4f);
+   paint.setStrokeCap(Paint.Cap.ROUND);
+   paint.setColor(Color.WHITE);
+   float cx = getWidth() / 2f, cy = getHeight() / 2f;
+   if (ShapeCodec.RECT.equals(type)) c.drawRoundRect(new RectF(cx - 12, cy - 9, cx + 12, cy + 9), 2, 2, paint);
+   else if (ShapeCodec.OVAL.equals(type)) c.drawOval(new RectF(cx - 13, cy - 9, cx + 13, cy + 9), paint);
+   else if (ShapeCodec.ARROW.equals(type)) {
+    c.drawLine(cx - 12, cy + 10, cx + 12, cy - 10, paint);
+    c.drawLine(cx + 12, cy - 10, cx + 4, cy - 9, paint);
+    c.drawLine(cx + 12, cy - 10, cx + 11, cy - 2, paint);
+   } else c.drawLine(cx - 12, cy + 10, cx + 12, cy - 10, paint);
   }
  }
 }
