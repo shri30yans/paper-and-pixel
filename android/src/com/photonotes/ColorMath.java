@@ -63,22 +63,66 @@ final class ColorMath {
   return ringPick(nx, ny, 0xFFFF0000);
  }
 
+ static float ringStroke(float outerRadius) {
+  return Math.max(0.01f, outerRadius * 0.22f);
+ }
+
+ static float ringInnerRadius(float outerRadius) {
+  return Math.max(0.01f, outerRadius - ringStroke(outerRadius));
+ }
+
+ static float ringMidRadius(float outerRadius) {
+  return ringInnerRadius(outerRadius) + ringStroke(outerRadius) / 2f;
+ }
+
+ static float inscribedHalfSide(float innerRadius, float gapPx) {
+  float usable = Math.max(0.01f, innerRadius - Math.max(0f, gapPx));
+  return usable / (float) Math.sqrt(2.0);
+ }
+
+ static float ringCornerDistance(float halfSide) {
+  return halfSide * (float) Math.sqrt(2.0);
+ }
+
+ static boolean inInscribedSquare(float dx, float dy, float halfSide) {
+  return Math.abs(dx) <= halfSide && Math.abs(dy) <= halfSide;
+ }
+
+ static boolean onHueRing(float dist, float innerRadius, float outerRadius) {
+  float slop = Math.max(outerRadius * 0.04f, (outerRadius - innerRadius) * 0.35f);
+  return dist >= innerRadius - slop && dist <= outerRadius + slop;
+ }
+
+ static int squareColor(float dx, float dy, float halfSide, float hue) {
+  float side = Math.max(0.01f, halfSide);
+  float sat = clamp01((dx + side) / (2f * side));
+  float value = clamp01(1f - (dy + side) / (2f * side));
+  return hsv(hue, sat, Math.max(0.08f, value));
+ }
+
+ static int hueColor(float dx, float dy, int current) {
+  float hue = (float) Math.toDegrees(Math.atan2(dy, dx));
+  if (hue < 0) hue += 360f;
+  float[] hsv = rgbToHsv(current == 0 ? 0xFFFF0000 : current);
+  float sat = hsv[1] < 0.12f ? 1f : hsv[1];
+  float value = hsv[2] < 0.12f ? 1f : hsv[2];
+  return hsv(hue, sat, value);
+ }
+
+ static float[] hueThumbOffset(float hue, float midRadius) {
+  float rad = (float) Math.toRadians(hue);
+  return new float[]{(float) Math.cos(rad) * midRadius, (float) Math.sin(rad) * midRadius};
+ }
+
  static int ringPick(float nx, float ny, int current) {
   float dx = nx - 0.5f, dy = ny - 0.5f;
   float dist = (float) Math.hypot(dx, dy);
+  float outer = 0.50f;
+  float inner = ringInnerRadius(outer);
+  float half = inscribedHalfSide(inner, 0.02f);
   float[] hsv = rgbToHsv(current == 0 ? 0xFFFF0000 : current);
-  if (dist >= 0.30f && dist <= 0.50f) {
-   float hue = (float) Math.toDegrees(Math.atan2(dy, dx));
-   if (hue < 0) hue += 360f;
-   float sat = Math.max(0.18f, Math.min(1f, (dist - 0.30f) / 0.20f));
-   float value = hsv[2] < 0.12f ? 1f : hsv[2];
-   return hsv(hue, sat, value);
-  }
-  if (dist < 0.28f) {
-   float sat = clamp01((nx - 0.22f) / 0.56f);
-   float value = clamp01(1f - (ny - 0.22f) / 0.56f);
-   return hsv(hsv[0], sat, Math.max(0.08f, value));
-  }
+  if (inInscribedSquare(dx, dy, half)) return squareColor(dx, dy, half, hsv[0]);
+  if (onHueRing(dist, inner, outer)) return hueColor(dx, dy, current);
   return 0;
  }
 

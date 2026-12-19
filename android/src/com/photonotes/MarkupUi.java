@@ -556,22 +556,31 @@ final class MarkupUi {
   private final State state;
   private final Host host;
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private int dragMode;
   ColorRingView(Activity a, State state, Host host) { super(a); this.state = state; this.host = host; }
+  private float outerRadius() { return Math.max(1f, Math.min(getWidth(), getHeight()) / 2f - 4f); }
+  private float gapPx() { return Ui.dpf((Activity) getContext(), 8f); }
   @Override protected void onDraw(Canvas c) {
-   float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - 4;
+   float cx = getWidth() / 2f, cy = getHeight() / 2f;
+   float outer = outerRadius();
+   float stroke = ColorMath.ringStroke(outer);
+   float inner = ColorMath.ringInnerRadius(outer);
+   float mid = ColorMath.ringMidRadius(outer);
+   float half = ColorMath.inscribedHalfSide(inner, gapPx());
    paint.setShader(new SweepGradient(cx, cy, new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000}, null));
    paint.setStyle(Paint.Style.STROKE);
-   paint.setStrokeWidth(r * 0.28f);
-   c.drawCircle(cx, cy, r * 0.72f, paint);
+   paint.setStrokeWidth(stroke);
+   c.drawCircle(cx, cy, mid, paint);
    paint.setShader(null);
-   float[] hsv = ColorMath.rgbToHsv(state.color);
-   float inner = r * 0.52f;
-   float left = cx - inner, top = cy - inner, right = cx + inner, bottom = cy + inner;
    paint.setStyle(Paint.Style.FILL);
+   paint.setColor(0xFF2C2C2E);
+   c.drawCircle(cx, cy, inner, paint);
+   float[] hsv = ColorMath.rgbToHsv(state.color);
+   float left = cx - half, top = cy - half, right = cx + half, bottom = cy + half;
    paint.setShader(new LinearGradient(left, cy, right, cy, 0xFFFFFFFF, ColorMath.hsv(hsv[0], 1f, 1f), Shader.TileMode.CLAMP));
-   c.drawRoundRect(new RectF(left, top, right, bottom), 12, 12, paint);
+   c.drawRoundRect(new RectF(left, top, right, bottom), 8, 8, paint);
    paint.setShader(new LinearGradient(cx, top, cx, bottom, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
-   c.drawRoundRect(new RectF(left, top, right, bottom), 12, 12, paint);
+   c.drawRoundRect(new RectF(left, top, right, bottom), 8, 8, paint);
    paint.setShader(null);
    paint.setStyle(Paint.Style.STROKE);
    paint.setStrokeWidth(3f);
@@ -579,16 +588,39 @@ final class MarkupUi {
    float sx = left + hsv[1] * (right - left);
    float sy = top + (1f - hsv[2]) * (bottom - top);
    c.drawCircle(sx, sy, 8f, paint);
+   float[] thumb = ColorMath.hueThumbOffset(hsv[0], mid);
+   paint.setStyle(Paint.Style.FILL);
+   paint.setColor(0xFF1C1C1E);
+   c.drawCircle(cx + thumb[0], cy + thumb[1], Ui.dpf((Activity) getContext(), 9f), paint);
+   paint.setColor(Color.WHITE);
+   c.drawCircle(cx + thumb[0], cy + thumb[1], Ui.dpf((Activity) getContext(), 7f), paint);
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
+   float cx = getWidth() / 2f, cy = getHeight() / 2f;
+   float dx = e.getX() - cx, dy = e.getY() - cy;
+   float dist = (float) Math.hypot(dx, dy);
+   float outer = outerRadius();
+   float inner = ColorMath.ringInnerRadius(outer);
+   float half = ColorMath.inscribedHalfSide(inner, gapPx());
+   if (e.getAction() == MotionEvent.ACTION_DOWN) {
+    if (ColorMath.inInscribedSquare(dx, dy, half)) dragMode = 1;
+    else if (ColorMath.onHueRing(dist, inner, outer)) dragMode = 2;
+    else dragMode = 0;
+   }
    if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
-    float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.max(1f, Math.min(cx, cy) - 4);
-    float nx = 0.5f + (e.getX() - cx) / (2f * r);
-    float ny = 0.5f + (e.getY() - cy) / (2f * r);
-    int color = ColorMath.ringPick(nx, ny, state.color);
-    if (color != 0) { state.color = color; host.onColor(state.ink()); invalidate(); }
+    if (dragMode == 1) {
+     float[] hsv = ColorMath.rgbToHsv(state.color);
+     state.color = ColorMath.squareColor(dx, dy, half, hsv[0]);
+     host.onColor(state.ink());
+     invalidate();
+    } else if (dragMode == 2) {
+     state.color = ColorMath.hueColor(dx, dy, state.color);
+     host.onColor(state.ink());
+     invalidate();
+    }
     return true;
    }
+   if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) dragMode = 0;
    return true;
   }
  }
