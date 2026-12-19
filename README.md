@@ -67,6 +67,8 @@ javac -d /tmp/pdf-maker-tests android/src/com/photonotes/YuvFrames.java tests/Yu
 java -cp /tmp/pdf-maker-tests com.photonotes.YuvFramesTest
 javac -d /tmp/pdf-maker-tests android/src/com/photonotes/PageSwipe.java tests/PageSwipeTest.java
 java -cp /tmp/pdf-maker-tests com.photonotes.PageSwipeTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/ColorMath.java tests/ColorMathTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.ColorMathTest
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```

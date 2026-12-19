@@ -26,11 +26,12 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  private int index;
  private PageCanvas canvas;
  private TextView counter;
- private LinearLayout rail, inkBar, textBar, filterBar, markBar, stampBar;
- private boolean railOpen = true;
+ private LinearLayout toolStripBar, textBar, filterBar, markBar, stampBar, markupTray, markupBar, markupPopover, colorSheet;
+ private View finishBar, toolsHost;
  private Bitmap shown;
- private int currentInkColor = 0xFFE53935;
  private boolean dateOnStamp;
+ private final MarkupUi.State markup = new MarkupUi.State();
+ private String inkSnapshot = "";
 
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
@@ -53,7 +54,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   canvas.setListener(this);
   FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1, -1);
   cp.topMargin = Ui.dp(this, 64);
-  cp.bottomMargin = Ui.dp(this, 210);
+  cp.bottomMargin = Ui.dp(this, 188);
   root.addView(canvas, cp);
 
   View back = Icons.chrome(this, Icons.BACK, this::leave);
@@ -72,30 +73,6 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.RIGHT);
   sp.setMargins(0, Ui.dp(this, 10), Ui.dp(this, 8), 0);
   root.addView(settings, sp);
-
-  rail = Ui.column(this);
-  rail.setBackground(Ui.glass(this, 18));
-  rail.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6));
-  FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(Ui.dp(this, 132), -2, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-  rp.rightMargin = Ui.dp(this, 10);
-  root.addView(rail, rp);
-  fillRail();
-
-  inkBar = toolColumn();
-  LinearLayout inkColorsRow = Ui.row(this);
-  inkColorsRow.setGravity(Gravity.CENTER);
-  inkColorsRow.addView(swatch(0xFFE53935)); inkColorsRow.addView(swatch(0xFF1E88E5)); inkColorsRow.addView(swatch(0xFF111111)); inkColorsRow.addView(swatch(0xFFFDD835));
-  refreshInkSwatches();
-  LinearLayout inkActions = Ui.row(this);
-  inkActions.setGravity(Gravity.CENTER);
-  inkActions.addView(Icons.labeled(this, Icons.INK, "Thin", Color.WHITE, () -> canvas.setInkStyle(currentInkColor, 0.008f)), Ui.weight(1));
-  inkActions.addView(Icons.labeled(this, Icons.INK, "Bold", Color.WHITE, () -> canvas.setInkStyle(currentInkColor, 0.022f)), Ui.weight(1));
-  inkActions.addView(Icons.labeled(this, Icons.UNDO, "Undo", Color.WHITE, () -> canvas.undo()), Ui.weight(1));
-  inkActions.addView(Icons.labeled(this, Icons.CLEAR, "Clear", Color.WHITE, () -> canvas.clearInk()), Ui.weight(1));
-  inkActions.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, this::endInk), Ui.weight(1));
-  inkBar.addView(inkColorsRow, new LinearLayout.LayoutParams(-1, -2));
-  inkBar.addView(inkActions, new LinearLayout.LayoutParams(-1, -2));
-  root.addView(inkBar, stripLp());
 
   textBar = toolStrip();
   textBar.addView(Icons.labeled(this, Icons.TEXT, "Edit", Color.WHITE, this::editCaption));
@@ -136,19 +113,72 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   filterBar.addView(filterChip("Document", "document"));
   filterBar.addView(filterChip("Gray", "gray"));
   filterBar.addView(filterChip("Bright", "bright"));
-  filterBar.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, () -> { setStripVisible(filterBar, false); rail.setVisibility(View.VISIBLE); }));
+  filterBar.addView(Icons.labeled(this, Icons.CHECK, "Done", Color.WHITE, () -> { setStripVisible(filterBar, false); showEditorChrome(true); }));
   root.addView(stripHost(filterBar), stripLp());
 
-  LinearLayout bottom = Ui.column(this);
-  bottom.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 14));
-  root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-  LinearLayout tools = Ui.row(this);
-  tools.setGravity(Gravity.CENTER);
-  bottom.addView(tools, new LinearLayout.LayoutParams(-1, Ui.dp(this, 64)));
-  tools.addView(Icons.labeled(this, Icons.FILTERS, "Filters", Color.WHITE, this::openFilters), Ui.weight(1));
-  tools.addView(Icons.labeled(this, Icons.REORDER, "Reorder", Color.WHITE, this::reorder), Ui.weight(1));
-  tools.addView(Icons.labeled(this, Icons.ADD, "Add", Color.WHITE, this::addPage), Ui.weight(1));
-  bottom.addView(Ui.cta(this, "✓  Finish", this::finishDoc), new LinearLayout.LayoutParams(-1, Ui.dp(this, 52)));
+  android.widget.HorizontalScrollView toolsScroll = new android.widget.HorizontalScrollView(this);
+  toolsScroll.setHorizontalScrollBarEnabled(false);
+  toolsScroll.setClipToPadding(false);
+  toolsScroll.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 28), 0);
+  toolStripBar = Ui.row(this);
+  toolStripBar.addView(circleTool(Icons.CROP, "Crop", this::crop));
+  toolStripBar.addView(circleTool(Icons.FILTERS, "Filters", this::openFilters));
+  toolStripBar.addView(circleTool(Icons.INK, "Markup", this::startInk));
+  toolStripBar.addView(circleTool(Icons.TEXT, "Text", this::startText));
+  toolStripBar.addView(circleTool(Icons.MARK, "Mark", this::startMark));
+  toolStripBar.addView(circleTool(Icons.SIGN, "Sign", this::startStamp));
+  toolStripBar.addView(circleTool(Icons.ROTATE, "Rotate", this::rotate));
+  toolStripBar.addView(circleTool(Icons.REORDER, "Reorder", this::reorder));
+  toolStripBar.addView(circleTool(Icons.ADD, "Add", this::addPage));
+  toolStripBar.addView(circleTool(Icons.DELETE, "Delete", this::deletePage));
+  toolsScroll.addView(toolStripBar);
+  toolsHost = toolsScroll;
+  FrameLayout.LayoutParams toolsLp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 92), Gravity.BOTTOM);
+  toolsLp.bottomMargin = Ui.dp(this, 72);
+  root.addView(toolsScroll, toolsLp);
+
+  finishBar = Ui.cta(this, "Finish", this::finishDoc);
+  FrameLayout.LayoutParams finishLp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 52), Gravity.BOTTOM);
+  finishLp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 14));
+  root.addView(finishBar, finishLp);
+
+  MarkupUi.Host host = markupHost();
+  markupPopover = MarkupUi.popover(this, markup, host);
+  markupPopover.setVisibility(View.GONE);
+  FrameLayout.LayoutParams popLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+  popLp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 168));
+  root.addView(markupPopover, popLp);
+
+  colorSheet = MarkupUi.colorSheet(this, markup, host, () -> colorSheet.setVisibility(View.GONE));
+  colorSheet.setVisibility(View.GONE);
+  FrameLayout.LayoutParams colorLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+  colorLp.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 168));
+  root.addView(colorSheet, colorLp);
+
+  markupTray = MarkupUi.tray(this, markup, host, this::toggleColorSheet);
+  markupTray.setVisibility(View.GONE);
+  FrameLayout.LayoutParams trayLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+  trayLp.bottomMargin = Ui.dp(this, 64);
+  root.addView(markupTray, trayLp);
+
+  markupBar = Ui.row(this);
+  markupBar.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), Ui.dp(this, 14));
+  TextView cancel = Ui.light(this, "Cancel", 16, true);
+  cancel.setTextColor(0xFFFFC107);
+  cancel.setOnClickListener(v -> cancelInk());
+  cancel.setContentDescription("Cancel");
+  TextView markupTitle = Ui.light(this, "Markup", 16, true);
+  markupTitle.setGravity(Gravity.CENTER);
+  TextView done = Ui.light(this, "Done", 16, true);
+  done.setTextColor(0xFFFFC107);
+  done.setGravity(Gravity.RIGHT);
+  done.setOnClickListener(v -> endInk());
+  done.setContentDescription("Done");
+  markupBar.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1));
+  markupBar.addView(markupTitle, new LinearLayout.LayoutParams(0, -2, 1));
+  markupBar.addView(done, new LinearLayout.LayoutParams(0, -2, 1));
+  markupBar.setVisibility(View.GONE);
+  root.addView(markupBar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
   canvas.setOnTouchListener((v, e) -> {
    if (canvasMode() != PageCanvas.MODE_VIEW) return false;
@@ -161,7 +191,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  }
 
  private int canvasMode() {
-  if (inkBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_INK;
+  if (markupTray != null && markupTray.getVisibility() == View.VISIBLE) return PageCanvas.MODE_INK;
   if (textBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_TEXT;
   if (markBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_MARK;
   if (stampBar.getVisibility() == View.VISIBLE) return PageCanvas.MODE_STAMP;
@@ -212,33 +242,90 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (bar.getTag() instanceof View) ((View) bar.getTag()).setVisibility(visible ? View.VISIBLE : View.GONE);
  }
 
- private final java.util.ArrayList<View> inkSwatches = new ArrayList<>();
- private final int[] inkColors = {0xFFE53935, 0xFF1E88E5, 0xFF111111, 0xFFFDD835};
-
- private View swatch(int color) {
-  View v = new View(this);
-  paintInkSwatch(v, color);
-  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 28));
-  lp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-  v.setLayoutParams(lp);
-  v.setOnClickListener(x -> {
-   currentInkColor = color;
-   canvas.setInkStyle(color, 0.012f);
-   refreshInkSwatches();
-  });
-  inkSwatches.add(v);
-  return v;
+ private View circleTool(int icon, String label, Runnable action) {
+  LinearLayout box = Ui.column(this);
+  box.setGravity(Gravity.CENTER);
+  box.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+  View circle = Icons.circle(this, icon, 0xFF222429, Color.WHITE, 50, action);
+  circle.setBackground(Ui.stroke(this, 0xFF222429, 0xFF34373F, 25, 1));
+  box.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 50), Ui.dp(this, 50)));
+  TextView t = Ui.light(this, label, 11, false);
+  t.setGravity(Gravity.CENTER);
+  t.setPadding(0, Ui.dp(this, 6), 0, 0);
+  box.addView(t);
+  box.setOnClickListener(v -> action.run());
+  box.setContentDescription(label);
+  box.setClickable(true);
+  return box;
  }
 
- private void paintInkSwatch(View v, int color) {
-  boolean selected = color == currentInkColor;
-  if (selected) v.setBackground(Ui.stroke(this, color, Color.WHITE, 14, 2));
-  else if (color == 0xFF111111) v.setBackground(Ui.stroke(this, color, 0xFFC5CAD1, 14, 1));
-  else v.setBackground(Ui.shape(this, color, 14));
+ private void showEditorChrome(boolean show) {
+  if (toolsHost != null) toolsHost.setVisibility(show ? View.VISIBLE : View.GONE);
+  if (finishBar != null) finishBar.setVisibility(show ? View.VISIBLE : View.GONE);
  }
 
- private void refreshInkSwatches() {
-  for (int i = 0; i < inkSwatches.size(); i++) paintInkSwatch(inkSwatches.get(i), inkColors[i]);
+ private MarkupUi.Host markupHost() {
+  return new MarkupUi.Host() {
+   public void onTool(String style) { selectMarkupTool(style); }
+   public void onUndo() { canvas.undo(); }
+   public void onColor(int color) { applyMarkupStyle(); }
+   public void onWidth(float width) { markup.width = width; applyMarkupStyle(); }
+   public void onOpacity(int opacity) { markup.opacity = opacity; applyMarkupStyle(); }
+   public void onResetTool() {
+    markup.width = InkCodec.defaultWidth(markup.style);
+    markup.opacity = InkCodec.defaultOpacity(markup.style);
+    applyMarkupStyle();
+   }
+  };
+ }
+
+ private void selectMarkupTool(String style) {
+  boolean same = ("eraser".equals(style) && markup.eraser) || (!markup.eraser && style.equals(markup.style) && !"eraser".equals(style));
+  if ("eraser".equals(style)) {
+   markup.eraser = true;
+   canvas.setEraser(true);
+   markupPopover.setVisibility(View.GONE);
+  } else {
+   if (same) {
+    markupPopover.setVisibility(markupPopover.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+    markupPopover.bringToFront();
+   }
+   else markupPopover.setVisibility(View.GONE);
+   markup.eraser = false;
+   markup.style = style;
+   if (!same) {
+    markup.width = InkCodec.defaultWidth(style);
+    markup.opacity = InkCodec.defaultOpacity(style);
+   }
+   applyMarkupStyle();
+  }
+  colorSheet.setVisibility(View.GONE);
+  MarkupUi.refreshPopover(markupPopover, markup);
+  markupTray.invalidate();
+  for (int i = 0; i < markupTray.getChildCount(); i++) markupTray.getChildAt(i).invalidate();
+ }
+
+ private void applyMarkupStyle() {
+  canvas.setInkStyle(markup.ink(), markup.width, markup.style);
+  MarkupUi.refreshPopover(markupPopover, markup);
+  MarkupUi.refreshColorSheet(colorSheet, markup);
+  if (markupTray != null) for (int i = 0; i < markupTray.getChildCount(); i++) markupTray.getChildAt(i).invalidate();
+ }
+
+ private void toggleColorSheet() {
+  boolean show = colorSheet.getVisibility() != View.VISIBLE;
+  colorSheet.setVisibility(show ? View.VISIBLE : View.GONE);
+  if (show) markupPopover.setVisibility(View.GONE);
+  MarkupUi.refreshColorSheet(colorSheet, markup);
+ }
+
+ private void cancelInk() {
+  photo().ink = inkSnapshot;
+  save();
+  hideBars();
+  showEditorChrome(true);
+  canvas.setMode(PageCanvas.MODE_VIEW);
+  showEditable();
  }
 
  private View swatchCaption(int color) {
@@ -260,20 +347,6 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   lp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
   t.setLayoutParams(lp);
   return t;
- }
-
- private void fillRail() {
-  rail.removeAllViews();
-  if (railOpen) {
-   rail.addView(Icons.railItem(this, Icons.CROP, "Crop", this::crop));
-   rail.addView(Icons.railItem(this, Icons.INK, "Ink", this::startInk));
-   rail.addView(Icons.railItem(this, Icons.TEXT, "Text", this::startText));
-   rail.addView(Icons.railItem(this, Icons.MARK, "Mark", this::startMark));
-   rail.addView(Icons.railItem(this, Icons.SIGN, "Sign", this::startStamp));
-   rail.addView(Icons.railItem(this, Icons.ROTATE, "Rotate", this::rotate));
-   rail.addView(Icons.railItem(this, Icons.DELETE, "Delete", this::deletePage));
-  }
-  rail.addView(Icons.railItem(this, railOpen ? Icons.CHEVRON_UP : Icons.CHEVRON_DOWN, railOpen ? "Close" : "Tools", () -> { railOpen = !railOpen; fillRail(); }));
  }
 
  private ReportStore.Photo photo() { return report.photos.get(index); }
@@ -330,20 +403,32 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  }
 
  private void hideBars() {
-  inkBar.setVisibility(View.GONE); setStripVisible(textBar, false); setStripVisible(markBar, false); setStripVisible(stampBar, false); setStripVisible(filterBar, false);
+  setStripVisible(textBar, false); setStripVisible(markBar, false); setStripVisible(stampBar, false); setStripVisible(filterBar, false);
+  if (markupTray != null) markupTray.setVisibility(View.GONE);
+  if (markupBar != null) markupBar.setVisibility(View.GONE);
+  if (markupPopover != null) markupPopover.setVisibility(View.GONE);
+  if (colorSheet != null) colorSheet.setVisibility(View.GONE);
  }
 
  private void startInk() {
   persistVisible(); showEditable(); hideBars();
-  canvas.setMode(PageCanvas.MODE_INK); canvas.setInkStyle(currentInkColor, 0.012f);
-  inkBar.setVisibility(View.VISIBLE); rail.setVisibility(View.GONE);
+  inkSnapshot = photo().ink == null ? "" : photo().ink;
+  markup.eraser = false;
+  markup.style = InkCodec.PEN;
+  markup.width = InkCodec.defaultWidth(InkCodec.PEN);
+  markup.opacity = 255;
+  canvas.setMode(PageCanvas.MODE_INK);
+  applyMarkupStyle();
+  showEditorChrome(false);
+  markupTray.setVisibility(View.VISIBLE);
+  markupBar.setVisibility(View.VISIBLE);
  }
- private void endInk() { persistVisible(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+ private void endInk() { persistVisible(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
  private void startText() {
   persistVisible(); showEditable(); hideBars();
   if (photo().caption.trim().isEmpty()) editCaption();
-  canvas.setMode(PageCanvas.MODE_TEXT); setStripVisible(textBar, true); rail.setVisibility(View.GONE);
+  canvas.setMode(PageCanvas.MODE_TEXT); setStripVisible(textBar, true); showEditorChrome(false);
  }
  private void editCaption() {
   EditText input = new EditText(this);
@@ -357,20 +442,20 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   photo().caption = canvas.caption(); photo().captionX = canvas.captionX(); photo().captionY = canvas.captionY();
   photo().captionSize = canvas.captionSize(); photo().captionColor = canvas.captionColor(); save();
  }
- private void endText() { persistCaption(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+ private void endText() { persistCaption(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
  private void startMark() {
   persistVisible(); showEditable(); hideBars();
-  canvas.setMode(PageCanvas.MODE_MARK); canvas.setMarkType("arrow"); canvas.setInkStyle(currentInkColor, 0.012f);
-  setStripVisible(markBar, true); rail.setVisibility(View.GONE);
+  canvas.setMode(PageCanvas.MODE_MARK); canvas.setMarkType("arrow"); canvas.setInkStyle(markup.ink(), 0.012f);
+  setStripVisible(markBar, true); showEditorChrome(false);
  }
- private void endMark() { persistVisible(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+ private void endMark() { persistVisible(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
  private void startStamp() {
   persistVisible(); showEditable(); hideBars();
-  canvas.setMode(PageCanvas.MODE_STAMP); setStripVisible(stampBar, true); rail.setVisibility(View.GONE);
+  canvas.setMode(PageCanvas.MODE_STAMP); setStripVisible(stampBar, true); showEditorChrome(false);
  }
- private void endStamp() { persistVisible(); hideBars(); rail.setVisibility(View.VISIBLE); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
+ private void endStamp() { persistVisible(); hideBars(); showEditorChrome(true); canvas.setMode(PageCanvas.MODE_VIEW); showEditable(); }
 
  private void pickSignature() {
   ArrayList<String> files = new SignatureStore(this).list();
@@ -410,7 +495,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (p.source != null && !p.source.equals(p.file)) new File(getFilesDir(), p.source).delete();
  }
 
- private void openFilters() { persistVisible(); hideBars(); setStripVisible(filterBar, true); rail.setVisibility(View.GONE); }
+ private void openFilters() { persistVisible(); hideBars(); setStripVisible(filterBar, true); showEditorChrome(false); }
  private void applyFilter(String filter) { photo().filter = filter; save(); showEditable(); }
 
  private void reorder() {
@@ -465,79 +550,19 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
 
  private void finishDoc() {
   persistVisible();
-  android.app.Dialog dialog = new android.app.Dialog(this);
-  dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-  LinearLayout sheet = Ui.column(this);
-  sheet.setBackground(Ui.sheet(this));
-  sheet.setPadding(Ui.dp(this, 18), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 18));
-
-  View handle = new View(this);
-  handle.setBackground(Ui.shape(this, 0x66FFFFFF, 2));
-  LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 4));
-  handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-  handleLp.bottomMargin = Ui.dp(this, 12);
-  sheet.addView(handle, handleLp);
-
-  LinearLayout header = Ui.row(this);
-  TextView title = Ui.light(this, "Export size", 18, true);
-  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-  View close = Icons.button(this, Icons.CLOSE, Color.WHITE, 40, 20, dialog::dismiss);
-  close.setContentDescription("Close");
-  header.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
-  sheet.addView(header);
-  TextView hint = Ui.light(this, "Choose a size before the PDF is prepared.", 13, false);
-  hint.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 12));
-  sheet.addView(hint);
-
-  addExportOption(sheet, dialog, ExportPreset.ORIGINAL);
-  addExportOption(sheet, dialog, ExportPreset.EMAIL);
-  addExportOption(sheet, dialog, ExportPreset.UNDER_2MB);
-  addExportOption(sheet, dialog, ExportPreset.SMALLEST);
-
-  dialog.setContentView(sheet);
-  android.view.Window window = dialog.getWindow();
-  if (window != null) {
-   window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-   window.setLayout(-1, -2);
-   window.setGravity(Gravity.BOTTOM);
-   window.setDimAmount(0.55f);
-  }
-  dialog.show();
- }
-
- private void addExportOption(LinearLayout sheet, android.app.Dialog dialog, String preset) {
-  LinearLayout row = Ui.column(this);
-  row.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
-  row.setBackground(Ui.stroke(this, 0xFF22242A, Ui.HAIRLINE, 14, 1));
-  TextView name = Ui.light(this, ExportPreset.label(preset), 16, true);
-  TextView detail = Ui.light(this, ExportPreset.subtitle(preset) + "  ·  " + ExportPreset.targetLabel(preset), 13, false);
-  detail.setPadding(0, Ui.dp(this, 3), 0, 0);
-  detail.setMaxLines(2);
-  row.addView(name);
-  row.addView(detail);
-  row.setOnClickListener(v -> { dialog.dismiss(); exportWith(preset); });
-  row.setClickable(true);
-  row.setContentDescription(ExportPreset.label(preset));
-  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-  lp.bottomMargin = Ui.dp(this, 8);
-  sheet.addView(row, lp);
- }
-
- private void exportWith(String preset) {
-  report.exportPreset = preset;
+  report.exportPreset = ExportPreset.ORIGINAL;
   save();
-  Toast.makeText(this, "Preparing " + ExportPreset.label(preset) + " PDF…", Toast.LENGTH_SHORT).show();
+  Toast.makeText(this, "Preparing PDF…", Toast.LENGTH_SHORT).show();
   new Thread(() -> {
    try {
     File pdf = PdfBuilder.create(this, report);
     runOnUiThread(() -> {
      if (isFinishing()) return;
-     new AlertDialog.Builder(this).setTitle("PDF ready").setMessage(ExportPreset.label(preset) + " · " + ExportPreset.formatSize(pdf.length())).setNegativeButton("Share", (d, w) -> share(pdf)).setPositiveButton("Preview", (d, w) -> {
-      Intent preview = new Intent(this, PdfPreviewActivity.class);
-      preview.putExtra("file", pdf.getName());
-      preview.putExtra("name", MainActivity.pdfName(report));
-      startActivity(preview);
-     }).show();
+     Intent preview = new Intent(this, PdfPreviewActivity.class);
+     preview.putExtra("file", pdf.getName());
+     preview.putExtra("name", MainActivity.pdfName(report));
+     preview.putExtra("report", report.id);
+     startActivity(preview);
      Intent data = new Intent();
      data.putExtra("finished", true);
      setResult(RESULT_OK, data);

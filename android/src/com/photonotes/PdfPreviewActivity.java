@@ -61,14 +61,18 @@ public class PdfPreviewActivity extends Activity {
   root.addView(pageLabel, lp);
 
   LinearLayout bar = Ui.row(this);
-  bar.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
+  bar.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 16));
   View save = actionPill("Save", Icons.SAVE, Ui.RAIL, Color.WHITE, this::savePdf);
-  save.setBackground(Ui.glass(this, 14));
-  LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1);
-  saveLp.rightMargin = Ui.dp(this, 10);
+  LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 0.85f);
+  saveLp.rightMargin = Ui.dp(this, 8);
   bar.addView(save, saveLp);
+  View compress = actionPill("Compress", Icons.COMPRESS, Ui.RAIL, Color.WHITE, this::compressShare);
+  compress.setContentDescription("Compress & Share");
+  LinearLayout.LayoutParams compressLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1.15f);
+  compressLp.rightMargin = Ui.dp(this, 8);
+  bar.addView(compress, compressLp);
   View share = actionPill("Share PDF", Icons.SHARE, Ui.ACCENT, Color.WHITE, this::share);
-  bar.addView(share, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1.35f));
+  bar.addView(share, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1.3f));
   root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
   showPage(state == null ? 0 : state.getInt("page", 0));
@@ -81,7 +85,8 @@ public class PdfPreviewActivity extends Activity {
   else box.setBackground(Ui.glass(this, 14));
   box.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
   box.addView(new Icons.IconView(this, icon, fg), new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
-  TextView t = Ui.light(this, label, 16, true);
+  TextView t = Ui.light(this, label, 14, true);
+  t.setSingleLine(true);
   t.setTextColor(fg);
   t.setPadding(Ui.dp(this, 8), 0, 0, 0);
   box.addView(t);
@@ -107,12 +112,43 @@ public class PdfPreviewActivity extends Activity {
   pageLabel.setText((page + 1) + "/" + renderer.getPageCount());
  }
 
- void share() {
+ void share() { shareFile(getIntent().getStringExtra("file")); }
+
+ void shareFile(String name) {
   Intent i = new Intent(Intent.ACTION_SEND);
   i.setType("application/pdf");
-  i.putExtra(Intent.EXTRA_STREAM, Uri.parse("content://" + getPackageName() + ".files/" + getIntent().getStringExtra("file")));
+  i.putExtra(Intent.EXTRA_STREAM, Uri.parse("content://" + getPackageName() + ".files/" + name));
   i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
   startActivity(Intent.createChooser(i, "Share PDF"));
+ }
+
+ void compressShare() {
+  ExportSheet.show(this, this::runCompress);
+ }
+
+ void runCompress(String preset) {
+  Toast.makeText(this, "Compressing " + ExportPreset.label(preset) + " PDF…", Toast.LENGTH_SHORT).show();
+  String reportId = getIntent().getStringExtra("report");
+  String file = getIntent().getStringExtra("file");
+  new Thread(() -> {
+   try {
+    File pdf;
+    if (reportId != null) {
+     ReportStore store = new ReportStore(this);
+     ReportStore.Report report = store.find(reportId);
+     if (report == null) throw new java.io.IOException("Document missing");
+     report.exportPreset = preset;
+     store.save();
+     pdf = PdfBuilder.create(this, report);
+    } else {
+     pdf = PdfCompress.compress(this, new File(getFilesDir(), file), preset);
+    }
+    File ready = pdf;
+    runOnUiThread(() -> { if (!isFinishing()) shareFile(ready.getName()); });
+   } catch (Exception e) {
+    runOnUiThread(() -> { if (!isFinishing()) Toast.makeText(this, "Could not compress PDF.", Toast.LENGTH_LONG).show(); });
+   }
+  }).start();
  }
 
  void savePdf() {

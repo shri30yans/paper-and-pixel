@@ -35,6 +35,8 @@ final class PageCanvas extends View {
  private int mode = MODE_VIEW;
  private int inkColor = 0xFFE53935;
  private float inkWidth = 0.012f;
+ private String inkStyle = InkCodec.PEN;
+ private boolean eraser;
  private String markType = "arrow";
  private String caption = "";
  private float captionX = CaptionMath.DEFAULT_X, captionY = CaptionMath.DEFAULT_Y, captionSize = CaptionMath.DEFAULT_SIZE;
@@ -84,7 +86,9 @@ final class PageCanvas extends View {
   invalidate();
  }
  void setMode(int mode) { this.mode = mode; invalidate(); }
- void setInkStyle(int color, float width) { inkColor = color; inkWidth = width; }
+ void setInkStyle(int color, float width) { setInkStyle(color, width, inkStyle); }
+ void setInkStyle(int color, float width, String style) { inkColor = color; inkWidth = width; inkStyle = InkCodec.normalizeStyle(style); eraser = false; }
+ void setEraser(boolean on) { eraser = on; }
  void setMarkType(String type) { markType = type; }
 
  void setStrokes(ArrayList<InkCodec.Stroke> next) {
@@ -193,22 +197,10 @@ final class PageCanvas extends View {
  }
 
  private void drawLiveInk(Canvas c) {
-  Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-  stroke.setStyle(Paint.Style.STROKE);
-  stroke.setStrokeCap(Paint.Cap.ROUND);
-  stroke.setStrokeJoin(Paint.Join.ROUND);
   float min = Math.min(image.width(), image.height());
   ArrayList<InkCodec.Stroke> all = new ArrayList<>(strokes);
   if (current != null) all.add(current);
-  for (InkCodec.Stroke s : all) {
-   if (s.points.size() < 4) continue;
-   stroke.setColor(s.color);
-   stroke.setStrokeWidth(Math.max(2f, s.width * min));
-   android.graphics.Path path = new android.graphics.Path();
-   path.moveTo(image.left + s.points.get(0) * image.width(), image.top + s.points.get(1) * image.height());
-   for (int i = 2; i + 1 < s.points.size(); i += 2) path.lineTo(image.left + s.points.get(i) * image.width(), image.top + s.points.get(i + 1) * image.height());
-   c.drawPath(path, stroke);
-  }
+  for (InkCodec.Stroke s : all) PageRenderer.drawStroke(c, s, image.left, image.top, image.width(), image.height(), min);
  }
 
  private void drawLiveMarks(Canvas c) {
@@ -300,8 +292,9 @@ final class PageCanvas extends View {
  }
 
  private boolean inkTouch(MotionEvent e, float nx, float ny) {
+  if (eraser) return eraseTouch(e, nx, ny);
   if (e.getAction() == MotionEvent.ACTION_DOWN) {
-   current = new InkCodec.Stroke(inkColor, inkWidth);
+   current = new InkCodec.Stroke(inkColor, inkWidth, inkStyle);
    current.points.add(QuadMath.clamp(nx)); current.points.add(QuadMath.clamp(ny));
    return true;
   }
@@ -317,6 +310,21 @@ final class PageCanvas extends View {
    performClick();
    return true;
   }
+  return true;
+ }
+
+ private boolean eraseTouch(MotionEvent e, float nx, float ny) {
+  if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
+   ArrayList<InkCodec.Stroke> next = InkCodec.eraseNear(strokes, QuadMath.clamp(nx), QuadMath.clamp(ny), Math.max(0.018f, inkWidth * 1.6f));
+   if (next.size() != strokes.size()) {
+    strokes.clear();
+    strokes.addAll(next);
+    invalidate();
+    if (listener != null) listener.onInkChanged();
+   }
+   return true;
+  }
+  if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) performClick();
   return true;
  }
 

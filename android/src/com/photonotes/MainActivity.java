@@ -11,6 +11,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -20,7 +21,7 @@ public class MainActivity extends Activity {
  static { System.loadLibrary("photo_notes"); }
  static native String writePdf(String path, byte[][] pages, boolean[] landscape);
  static native String unlockPdf(String input, String output, String password);
- private static final int CAMERA = 1, REVIEW = 3, UNLOCK = 5;
+ private static final int CAMERA = 1, REVIEW = 3, UNLOCK = 5, IMPORT = 6, COMPRESS_PDF = 7;
  private ReportStore store;
  private ReportStore.Report report;
  private boolean generating;
@@ -79,28 +80,41 @@ public class MainActivity extends Activity {
   Ui.lightBars(this, root);
 
   LinearLayout page = Ui.column(this);
-  page.setPadding(dp(20), dp(18), dp(20), dp(18));
+  page.setPadding(0, dp(18), 0, dp(18));
   root.addView(page, Ui.match());
 
   LinearLayout header = Ui.row(this);
+  header.setPadding(dp(20), 0, dp(20), 0);
   page.addView(header);
   LinearLayout titles = Ui.column(this);
   header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
   titles.addView(Ui.text(this, "PDF Maker", 26, true));
   titles.addView(Ui.text(this, "Scan, edit, and share documents.", 13, false));
-  View unlock = Icons.button(this, Icons.UNLOCK, Ui.INK, 44, this::unlockPdf);
-  unlock.setContentDescription("Unlock PDF");
-  header.addView(unlock, new LinearLayout.LayoutParams(dp(44), dp(44)));
   View prefs = Icons.button(this, Icons.SETTINGS, Ui.INK, 44, this::launchOptions);
   prefs.setContentDescription("Settings");
   header.addView(prefs, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+  HorizontalScrollView ops = new HorizontalScrollView(this);
+  ops.setHorizontalScrollBarEnabled(false);
+  ops.setClipToPadding(false);
+  ops.setPadding(dp(20), 0, dp(20), 0);
+  LinearLayout strip = Ui.row(this);
+  strip.addView(opCard("Scan", Icons.CAMERA, 0xFFE8F1FF, Ui.ACCENT, this::createDoc));
+  strip.addView(opCard("Import", Icons.IMPORT, 0xFFEFF8F1, 0xFF2E7D32, this::importPhotos));
+  strip.addView(opCard("Unlock PDF", Icons.UNLOCK, 0xFFFFF4E5, 0xFFEF6C00, this::unlockPdf));
+  strip.addView(opCard("Card Scan", Icons.DOC, 0xFFF3EEFF, 0xFF6A1B9A, this::cardScan));
+  strip.addView(opCard("Compress PDF", Icons.COMPRESS, 0xFFFFEBEE, 0xFFC62828, this::compressPick));
+  ops.addView(strip);
+  LinearLayout.LayoutParams opsLp = new LinearLayout.LayoutParams(-1, -2);
+  opsLp.topMargin = dp(16);
+  page.addView(ops, opsLp);
 
   ScrollView sc = new ScrollView(this);
   LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(-1, 0, 1);
   scLp.topMargin = dp(16);
   page.addView(sc, scLp);
   LinearLayout items = Ui.column(this);
-  items.setPadding(0, 0, 0, dp(88));
+  items.setPadding(dp(20), 0, dp(20), dp(88));
   sc.setClipToPadding(false);
   sc.addView(items);
 
@@ -123,6 +137,91 @@ public class MainActivity extends Activity {
   FrameLayout.LayoutParams fab = new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM | Gravity.RIGHT);
   fab.setMargins(0, 0, dp(20), dp(20));
   root.addView(add, fab);
+ }
+
+ View opCard(String label, int icon, int tint, int accent, Runnable action) {
+  LinearLayout card = Ui.column(this);
+  card.setGravity(Gravity.CENTER_HORIZONTAL);
+  card.setPadding(dp(10), dp(12), dp(10), dp(10));
+  card.setBackground(Ui.stroke(this, Color.WHITE, Ui.LINE, 16, 1));
+  View bubble = Icons.circle(this, icon, tint, accent, 40, action);
+  card.addView(bubble, new LinearLayout.LayoutParams(dp(40), dp(40)));
+  TextView t = Ui.text(this, label, 12, true);
+  t.setGravity(Gravity.CENTER);
+  t.setSingleLine(true);
+  t.setPadding(0, dp(8), 0, 0);
+  card.addView(t);
+  card.setOnClickListener(v -> action.run());
+  card.setContentDescription(label);
+  card.setClickable(true);
+  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), -2);
+  lp.rightMargin = dp(10);
+  card.setLayoutParams(lp);
+  return card;
+ }
+
+ void importPhotos() {
+  report = store.create();
+  persist();
+  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.setType("image/*");
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+  startActivityForResult(i, IMPORT);
+ }
+
+ void cardScan() {
+  report = store.create();
+  persist();
+  Intent i = new Intent(this, CameraActivity.class);
+  i.putExtra("report", report.id);
+  i.putExtra("mode", "card");
+  startActivityForResult(i, CAMERA);
+ }
+
+ void compressPick() {
+  if (store.reports.isEmpty()) { pickPdfToCompress(); return; }
+  String[] labels = new String[store.reports.size() + 1];
+  for (int i = 0; i < store.reports.size(); i++) {
+   ReportStore.Report item = store.reports.get(i);
+   labels[i] = item.title.trim().isEmpty() ? "Untitled document" : item.title;
+  }
+  labels[labels.length - 1] = "Choose a PDF file";
+  new AlertDialog.Builder(this).setTitle("Compress PDF").setItems(labels, (d, which) -> {
+   if (which == labels.length - 1) pickPdfToCompress();
+   else compressReport(store.reports.get(which));
+  }).show();
+ }
+
+ void pickPdfToCompress() {
+  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.setType("application/pdf");
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  startActivityForResult(i, COMPRESS_PDF);
+ }
+
+ void compressReport(ReportStore.Report item) {
+  ExportSheet.show(this, preset -> {
+   item.exportPreset = preset;
+   persist();
+   message("Compressing " + ExportPreset.label(preset) + " PDF…");
+   new Thread(() -> {
+    try {
+     File pdf = PdfBuilder.create(this, item);
+     runOnUiThread(() -> sharePdf(pdf.getName()));
+    } catch (Exception e) {
+     runOnUiThread(() -> message("Could not compress that document."));
+    }
+   }).start();
+  });
+ }
+
+ void sharePdf(String name) {
+  Intent i = new Intent(Intent.ACTION_SEND);
+  i.setType("application/pdf");
+  i.putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://" + getPackageName() + ".files/" + name));
+  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  startActivity(Intent.createChooser(i, "Share PDF"));
  }
 
  void addReport(LinearLayout items, ReportStore.Report item) {
@@ -287,6 +386,7 @@ public class MainActivity extends Activity {
      Intent i = new Intent(this, PdfPreviewActivity.class);
      i.putExtra("file", f.getName());
      i.putExtra("name", pdfName(current));
+     i.putExtra("report", current.id);
      startActivity(i);
     });
    } catch (Exception e) {
@@ -303,6 +403,16 @@ public class MainActivity extends Activity {
    else home();
    return;
   }
+  if (request == IMPORT) {
+   if (result == RESULT_OK && data != null) importSelected(data);
+   else home();
+   return;
+  }
+  if (request == COMPRESS_PDF) {
+   if (result == RESULT_OK && data != null && data.getData() != null) compressPickedPdf(data.getData());
+   else home();
+   return;
+  }
   if (report != null) report = store.find(report.id);
   home();
  }
@@ -310,6 +420,56 @@ public class MainActivity extends Activity {
  @Override protected void onSaveInstanceState(Bundle state) {
   if (report != null) state.putString("report", report.id);
   super.onSaveInstanceState(state);
+ }
+
+ void importSelected(Intent data) {
+  if (report == null) { home(); return; }
+  java.util.ArrayList<android.net.Uri> uris = new java.util.ArrayList<>();
+  if (data.getClipData() != null) {
+   for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+  } else if (data.getData() != null) uris.add(data.getData());
+  if (uris.isEmpty()) { home(); return; }
+  message("Importing photos…");
+  ReportStore.Report current = report;
+  new Thread(() -> {
+   try {
+    for (android.net.Uri uri : uris) {
+     String file = "photo_" + java.util.UUID.randomUUID() + ".jpg";
+     try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.OutputStream out = openFileOutput(file, 0)) {
+      if (in == null) throw new java.io.IOException();
+      byte[] b = new byte[16384]; int n;
+      while ((n = in.read(b)) != -1) out.write(b, 0, n);
+     }
+     ReportStore.Photo photo = new ReportStore.Photo(file, "", 0, 0, 1, 1);
+     photo.source = file;
+     current.photos.add(photo);
+    }
+    store.save();
+    runOnUiThread(() -> review(0));
+   } catch (Exception e) {
+    runOnUiThread(() -> { message("Could not import those photos."); home(); });
+   }
+  }).start();
+ }
+
+ void compressPickedPdf(android.net.Uri uri) {
+  String source = "compress_src.pdf";
+  try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.OutputStream out = openFileOutput(source, 0)) {
+   if (in == null) throw new java.io.IOException();
+   byte[] b = new byte[16384]; int n;
+   while ((n = in.read(b)) != -1) out.write(b, 0, n);
+  } catch (Exception e) { message("Could not open that PDF."); home(); return; }
+  ExportSheet.show(this, preset -> {
+   message("Compressing " + ExportPreset.label(preset) + " PDF…");
+   new Thread(() -> {
+    try {
+     File pdf = PdfCompress.compress(this, new File(getFilesDir(), source), preset);
+     runOnUiThread(() -> sharePdf(pdf.getName()));
+    } catch (Exception e) {
+     runOnUiThread(() -> message("Could not compress that PDF."));
+    }
+   }).start();
+  });
  }
 
  void message(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }

@@ -16,7 +16,7 @@ final class Icons {
    CROP = 7, INK = 8, TEXT = 9, ROTATE = 10, DELETE = 11, CHEVRON_UP = 12, CHEVRON_DOWN = 13,
    FILTERS = 14, REORDER = 15, ADD = 16, CHECK = 17, CAMERA = 18, RETAKE = 19, RESET = 20,
    SHARE = 21, PLUS = 22, MORE = 23, UNDO = 24, CLEAR = 25, DOC = 26,
-   UNLOCK = 28, SIGN = 29, MARK = 30, SETTINGS = 31, SAVE = 32, TUNE = 33;
+   UNLOCK = 28, SIGN = 29, MARK = 30, SETTINGS = 31, SAVE = 32, TUNE = 33, COMPRESS = 34, IMPORT = 35;
 
  static View button(Activity a, int icon, int color, int sizeDp, Runnable action) {
   return button(a, icon, color, sizeDp, 22, action);
@@ -224,6 +224,15 @@ final class Icons {
     p.moveTo(5, 15.5f); p.lineTo(5, 19); p.lineTo(19, 19); p.lineTo(19, 15.5f); c.drawPath(p, paint);
     c.drawLine(12, 4.5f, 12, 14.5f, paint);
     p.reset(); p.moveTo(8, 11); p.lineTo(12, 15); p.lineTo(16, 11); c.drawPath(p, paint);
+    break;
+   case COMPRESS:
+    c.drawRoundRect(new RectF(6, 4.5f, 18, 19.5f), 1.8f, 1.8f, paint);
+    c.drawLine(9, 9, 15, 9, paint); c.drawLine(9, 12.5f, 15, 12.5f, paint); c.drawLine(9, 16, 13, 16, paint);
+    break;
+   case IMPORT:
+    c.drawRoundRect(new RectF(4, 7, 20, 18.5f), 2, 2, paint);
+    c.drawLine(12, 4.5f, 12, 13.5f, paint);
+    p.moveTo(8.5f, 10); p.lineTo(12, 13.8f); p.lineTo(15.5f, 10); c.drawPath(p, paint);
     break;
    case TUNE:
     c.drawLine(4.5f, 7, 19.5f, 7, paint); c.drawLine(4.5f, 12, 19.5f, 12, paint); c.drawLine(4.5f, 17, 19.5f, 17, paint);

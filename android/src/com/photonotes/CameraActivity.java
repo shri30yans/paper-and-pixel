@@ -76,7 +76,8 @@ public class CameraActivity extends Activity {
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
   reportId = getIntent().getStringExtra("report");
-  mode = getPreferences(0).getString("capture_mode", "scan");
+  mode = getIntent().getStringExtra("mode");
+  if (mode == null || mode.trim().isEmpty()) mode = getPreferences(0).getString("capture_mode", "scan");
   ui = new Handler(getMainLooper());
   try { store = new ReportStore(this); report = store.find(reportId); } catch (Exception e) { report = null; }
   if (report == null) { Toast.makeText(this, "Could not open this document.", Toast.LENGTH_LONG).show(); finish(); return; }

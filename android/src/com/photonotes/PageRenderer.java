@@ -57,18 +57,27 @@ final class PageRenderer {
  static void drawInk(Bitmap page, ArrayList<InkCodec.Stroke> strokes) {
   if (strokes == null || strokes.isEmpty()) return;
   Canvas canvas = new Canvas(page);
+  float min = Math.min(page.getWidth(), page.getHeight());
+  for (InkCodec.Stroke stroke : strokes) drawStroke(canvas, stroke, 0, 0, page.getWidth(), page.getHeight(), min);
+ }
+
+ static void drawStroke(Canvas canvas, InkCodec.Stroke stroke, float left, float top, float width, float height, float min) {
+  if (stroke == null || stroke.points.size() < 4) return;
   Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   paint.setStyle(Paint.Style.STROKE);
-  paint.setStrokeCap(Paint.Cap.ROUND);
   paint.setStrokeJoin(Paint.Join.ROUND);
-  float min = Math.min(page.getWidth(), page.getHeight());
-  for (InkCodec.Stroke stroke : strokes) {
-   if (stroke.points.size() < 4) continue;
-   paint.setColor(stroke.color);
-   paint.setStrokeWidth(Math.max(2f, stroke.width * min));
-   Path path = new Path();
-   path.moveTo(stroke.points.get(0) * page.getWidth(), stroke.points.get(1) * page.getHeight());
-   for (int i = 2; i + 1 < stroke.points.size(); i += 2) path.lineTo(stroke.points.get(i) * page.getWidth(), stroke.points.get(i + 1) * page.getHeight());
+  paint.setStrokeCap(stroke.flatCap() ? Paint.Cap.SQUARE : Paint.Cap.ROUND);
+  paint.setColor(stroke.color);
+  float strokeWidth = Math.max(2f, stroke.width * min);
+  if (InkCodec.PENCIL.equals(stroke.style)) strokeWidth *= 0.92f;
+  paint.setStrokeWidth(strokeWidth);
+  Path path = new Path();
+  path.moveTo(left + stroke.points.get(0) * width, top + stroke.points.get(1) * height);
+  for (int i = 2; i + 1 < stroke.points.size(); i += 2) path.lineTo(left + stroke.points.get(i) * width, top + stroke.points.get(i + 1) * height);
+  canvas.drawPath(path, paint);
+  if (InkCodec.PENCIL.equals(stroke.style)) {
+   paint.setAlpha(Math.max(40, paint.getAlpha() / 2));
+   paint.setStrokeWidth(Math.max(1.4f, strokeWidth * 0.45f));
    canvas.drawPath(path, paint);
   }
  }
