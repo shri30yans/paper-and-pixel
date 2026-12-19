@@ -16,11 +16,13 @@ final class Ui {
  static final int INK = Color.rgb(18, 22, 28);
  static final int MUTED = Color.rgb(108, 118, 128);
  static final int ACCENT = Color.rgb(10, 132, 255);
- static final int PAPER = Color.rgb(246, 247, 249);
+ static final int PAPER = 0xFFF5F6F8;
  static final int CARD = Color.WHITE;
  static final int DARK = Color.rgb(8, 8, 10);
- static final int RAIL = 0xE61C1C1E;
- static final int LINE = Color.rgb(226, 230, 234);
+ static final int RAIL = 0xD916181D;
+ static final int LINE = 0xFFE8EBF0;
+ static final int HAIRLINE = 0x26FFFFFF;
+ static final int CHIP = 0xFFF0F2F5;
 
  static int dp(Activity a, int v) { return Math.round(v * a.getResources().getDisplayMetrics().density); }
  static float dpf(Activity a, float v) { return v * a.getResources().getDisplayMetrics().density; }
@@ -57,8 +59,21 @@ final class Ui {
   TextView v = light(a, label, 13, true);
   v.setGravity(Gravity.CENTER);
   v.setPadding(dp(a, 12), dp(a, 6), dp(a, 12), dp(a, 6));
-  v.setBackground(shape(a, 0xCC2C2C2E, 16));
+  v.setBackground(stroke(a, RAIL, HAIRLINE, 16, 1));
   return v;
+ }
+
+ static android.graphics.drawable.GradientDrawable glass(Activity a, int radius) {
+  return stroke(a, RAIL, HAIRLINE, radius, 1);
+ }
+
+ static android.graphics.drawable.GradientDrawable sheet(Activity a) {
+  GradientDrawable d = new GradientDrawable();
+  d.setColor(0xFF16181D);
+  float r = dp(a, 24);
+  d.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+  d.setStroke(dp(a, 1), HAIRLINE);
+  return d;
  }
 
  static View cta(Activity a, String label, Runnable action) {

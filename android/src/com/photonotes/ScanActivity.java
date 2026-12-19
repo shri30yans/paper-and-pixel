@@ -76,14 +76,14 @@ public class ScanActivity extends Activity {
   qp.topMargin = Ui.dp(this, 56);
   root.addView(quad, qp);
 
-  View back = Icons.button(this, Icons.BACK, Color.WHITE, 44, this::cancel);
+  View back = Icons.chrome(this, Icons.BACK, this::cancel);
   FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.LEFT);
   bp.setMargins(Ui.dp(this, 8), Ui.dp(this, 8), 0, 0);
   root.addView(back, bp);
   back.setContentDescription("Back");
 
   LinearLayout menu = Ui.column(this);
-  menu.setBackground(Ui.shape(this, Ui.RAIL, 22));
+  menu.setBackground(Ui.glass(this, 22));
   menu.setPadding(Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
   menu.addView(railIcon(Icons.ROTATE, "Rotate", this::rotate));
   menu.addView(railIcon(Icons.RETAKE, "Retake", this::cancel));
@@ -126,9 +126,14 @@ public class ScanActivity extends Activity {
     float inset = 6;
     c.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset, 14, 14, paint);
     paint.setPathEffect(null);
+    paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+    paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+    paint.setColor(Color.WHITE);
+    float icon = Ui.dp(ScanActivity.this, 23);
     c.save();
-    c.translate(getWidth() / 2f - 12, getHeight() / 2f - 12);
-    c.scale(24f / 24f, 24f / 24f);
+    c.translate((getWidth() - icon) / 2f, (getHeight() - icon) / 2f);
+    c.scale(icon / 24f, icon / 24f);
+    paint.setStrokeWidth(1.85f * 24f / 23f);
     Icons.drawIcon(c, Icons.CAMERA, paint);
     c.restore();
    }
@@ -144,7 +149,7 @@ public class ScanActivity extends Activity {
  }
 
  private View railIcon(int icon, String label, Runnable action) {
-  View button = Icons.button(this, icon, Color.WHITE, 40, action);
+  View button = Icons.button(this, icon, Color.WHITE, 40, 20, action);
   button.setContentDescription(label);
   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 40));
   button.setLayoutParams(lp);

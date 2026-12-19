@@ -98,18 +98,23 @@ public class CameraActivity extends Activity {
   flashPulse.setAlpha(0f);
   root.addView(flashPulse, Ui.match());
 
-  View close = Icons.circle(this, Icons.CLOSE, 0x66000000, Color.WHITE, 44, this::leave);
+  View close = Icons.chrome(this, Icons.CLOSE, this::leave);
+  close.setContentDescription("Close");
   FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.LEFT);
   cp.setMargins(Ui.dp(this, 16), Ui.dp(this, 12), 0, 0);
   root.addView(close, cp);
 
   LinearLayout flash = Ui.column(this);
   flash.setGravity(Gravity.CENTER);
-  flash.setBackground(Ui.shape(this, 0x66000000, 22));
+  flash.setBackground(Ui.glass(this, 22));
   flash.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
-  flash.addView(new Icons.IconView(this, Icons.FLASH_AUTO, Color.WHITE), new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+  LinearLayout.LayoutParams flashIcon = new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20));
+  flashIcon.gravity = Gravity.CENTER_HORIZONTAL;
+  flash.addView(new Icons.IconView(this, Icons.FLASH_AUTO, Color.WHITE, 20), flashIcon);
   flashLabel = Ui.light(this, "Auto", 10, true);
-  flash.addView(flashLabel);
+  flashLabel.setGravity(Gravity.CENTER);
+  flashLabel.setPadding(0, Ui.dp(this, 2), 0, 0);
+  flash.addView(flashLabel, new LinearLayout.LayoutParams(-1, -2));
   flash.setOnClickListener(v -> cycleFlash());
   FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56), Gravity.TOP | Gravity.RIGHT);
   fp.setMargins(0, Ui.dp(this, 12), Ui.dp(this, 16), 0);
@@ -126,6 +131,7 @@ public class CameraActivity extends Activity {
   bottom.addView(capture, new LinearLayout.LayoutParams(-1, Ui.dp(this, 92)));
 
   View gallery = Icons.circle(this, Icons.GALLERY, 0x33FFFFFF, Color.WHITE, 48, this::pick);
+  gallery.setBackground(Ui.glass(this, 24));
   capture.addView(gallery, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
 
   FrameLayout shutterWrap = new FrameLayout(this);

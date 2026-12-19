@@ -40,9 +40,25 @@ final class ExportPreset {
   return "Original";
  }
 
+ static String subtitle(String preset) {
+  if (EMAIL.equals(preset)) return "Smaller pages for sending";
+  if (UNDER_2MB.equals(preset)) return "Keeps the file under 2 MB";
+  if (SMALLEST.equals(preset)) return "Lowest size for slow connections";
+  return "Best quality, original resolution";
+ }
+
+ static String targetLabel(String preset) {
+  if (EMAIL.equals(preset) || UNDER_2MB.equals(preset) || SMALLEST.equals(preset)) return "Target " + formatSize(targetBytes(preset));
+  return "No size cap";
+ }
+
  static String formatSize(long bytes) {
   if (bytes < 1024) return bytes + " B";
-  if (bytes < 1024 * 1024) return String.format(java.util.Locale.US, "%.1f KB", bytes / 1024f);
+  if (bytes < 1024 * 1024) {
+   float kb = bytes / 1024f;
+   if (Math.abs(kb - Math.round(kb)) < 0.05f) return Math.round(kb) + " KB";
+   return String.format(java.util.Locale.US, "%.1f KB", kb);
+  }
   return String.format(java.util.Locale.US, "%.2f MB", bytes / (1024f * 1024f));
  }
 }

@@ -46,12 +46,12 @@ public class ReorderActivity extends Activity {
 
   LinearLayout header = Ui.row(this);
   page.addView(header);
-  View back = Icons.button(this, Icons.BACK, Color.WHITE, 44, this::finish);
+  View back = Icons.chrome(this, Icons.BACK, this::finish);
   header.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
   TextView title = Ui.light(this, "Reorder", 18, true);
   title.setGravity(Gravity.CENTER);
   header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-  View done = Icons.button(this, Icons.CHECK, Color.WHITE, 44, this::finishOrder);
+  View done = Icons.chrome(this, Icons.CHECK, this::finishOrder);
   header.addView(done, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
 
   TextView hint = Ui.light(this, "Press and hold a page, then drag it to a new position.", 13, false);

@@ -86,44 +86,49 @@ public class MainActivity extends Activity {
   page.addView(header);
   LinearLayout titles = Ui.column(this);
   header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-  titles.addView(Ui.text(this, "PDF Maker", 28, true));
-  titles.addView(Ui.text(this, "Scan, edit, and share documents.", 14, false));
+  titles.addView(Ui.text(this, "PDF Maker", 26, true));
+  titles.addView(Ui.text(this, "Scan, edit, and share documents.", 13, false));
   View unlock = Icons.button(this, Icons.UNLOCK, Ui.INK, 44, this::unlockPdf);
   unlock.setContentDescription("Unlock PDF");
   header.addView(unlock, new LinearLayout.LayoutParams(dp(44), dp(44)));
   View prefs = Icons.button(this, Icons.SETTINGS, Ui.INK, 44, this::launchOptions);
-  prefs.setContentDescription("Launch options");
+  prefs.setContentDescription("Settings");
   header.addView(prefs, new LinearLayout.LayoutParams(dp(44), dp(44)));
-  View add = Icons.circle(this, Icons.PLUS, Ui.ACCENT, Color.WHITE, 48, this::createDoc);
-  header.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48)));
-  add.setContentDescription("New document");
 
   ScrollView sc = new ScrollView(this);
   LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(-1, 0, 1);
   scLp.topMargin = dp(16);
   page.addView(sc, scLp);
   LinearLayout items = Ui.column(this);
+  items.setPadding(0, 0, 0, dp(88));
+  sc.setClipToPadding(false);
   sc.addView(items);
 
   if (store.reports.isEmpty()) {
    LinearLayout empty = Ui.column(this);
    empty.setGravity(Gravity.CENTER);
    empty.setPadding(dp(20), dp(48), dp(20), dp(48));
-   empty.addView(new Icons.IconView(this, Icons.DOC, Ui.MUTED), new LinearLayout.LayoutParams(dp(48), dp(48)));
+   empty.addView(new Icons.IconView(this, Icons.DOC, Ui.MUTED, 28), new LinearLayout.LayoutParams(dp(40), dp(40)));
    TextView msg = Ui.text(this, "No documents yet.\nTap + to scan your first page.", 16, false);
    msg.setGravity(Gravity.CENTER);
    msg.setPadding(0, dp(12), 0, 0);
    empty.addView(msg);
    items.addView(empty);
-   return;
+  } else {
+   for (ReportStore.Report item : store.reports) addReport(items, item);
   }
-  for (ReportStore.Report item : store.reports) addReport(items, item);
+
+  View add = Icons.fab(this, this::createDoc);
+  add.setContentDescription("New document");
+  FrameLayout.LayoutParams fab = new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM | Gravity.RIGHT);
+  fab.setMargins(0, 0, dp(20), dp(20));
+  root.addView(add, fab);
  }
 
  void addReport(LinearLayout items, ReportStore.Report item) {
   LinearLayout row = Ui.row(this);
-  row.setPadding(dp(12), dp(12), dp(8), dp(12));
-  row.setBackground(Ui.shape(this, Color.WHITE, 16));
+  row.setPadding(dp(12), dp(12), dp(10), dp(12));
+  row.setBackground(Ui.stroke(this, Color.WHITE, Ui.LINE, 16, 1));
   LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
   p.setMargins(0, 0, 0, dp(10));
   items.addView(row, p);
@@ -138,16 +143,20 @@ public class MainActivity extends Activity {
   info.setPadding(dp(12), 0, 0, 0);
   row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
   info.addView(Ui.text(this, item.title.trim().isEmpty() ? "Untitled document" : item.title, 16, true));
-  info.addView(Ui.text(this, item.photos.size() + (item.photos.size() == 1 ? " page" : " pages"), 13, false));
+  TextView meta = Ui.text(this, item.photos.size() + (item.photos.size() == 1 ? " page" : " pages"), 13, false);
+  meta.setPadding(0, dp(2), 0, 0);
+  info.addView(meta);
   row.setOnClickListener(v -> openReport(item));
   row.setOnLongClickListener(v -> { rename(item); return true; });
 
-  View preview = Icons.button(this, Icons.DOC, Ui.ACCENT, 44, () -> { report = item; preview(); });
+  View preview = Icons.compact(this, Icons.DOC, Ui.ACCENT, () -> { report = item; preview(); });
   preview.setContentDescription("Preview PDF");
-  row.addView(preview, new LinearLayout.LayoutParams(dp(44), dp(44)));
-  View del = Icons.button(this, Icons.DELETE, Ui.MUTED, 44, () -> confirmDelete(item));
+  LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+  previewLp.rightMargin = dp(6);
+  row.addView(preview, previewLp);
+  View del = Icons.compact(this, Icons.DELETE, Ui.MUTED, () -> confirmDelete(item));
   del.setContentDescription("Delete document");
-  row.addView(del, new LinearLayout.LayoutParams(dp(44), dp(44)));
+  row.addView(del, new LinearLayout.LayoutParams(dp(38), dp(38)));
  }
 
  void confirmDelete(ReportStore.Report item) {
@@ -218,9 +227,18 @@ public class MainActivity extends Activity {
     else message("Password removed.");
     Intent preview = new Intent(this, PdfPreviewActivity.class);
     preview.putExtra("file", output);
+    preview.putExtra("name", "unlocked.pdf");
     startActivity(preview);
    });
   }).start();
+ }
+
+ static String pdfName(ReportStore.Report item) {
+  String title = item == null || item.title == null ? "" : item.title.trim();
+  if (title.isEmpty()) title = "document";
+  title = title.replaceAll("[\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").trim();
+  if (title.isEmpty()) title = "document";
+  return title.toLowerCase().endsWith(".pdf") ? title : title + ".pdf";
  }
 
  void createDoc() {
@@ -268,6 +286,7 @@ public class MainActivity extends Activity {
      if (isFinishing()) return;
      Intent i = new Intent(this, PdfPreviewActivity.class);
      i.putExtra("file", f.getName());
+     i.putExtra("name", pdfName(current));
      startActivity(i);
     });
    } catch (Exception e) {

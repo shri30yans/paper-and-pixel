@@ -11,11 +11,15 @@ import android.os.ParcelFileDescriptor;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.OutputStream;
 
 public class PdfPreviewActivity extends Activity {
+ private static final int SAVE = 4;
  private PdfRenderer renderer;
  private ParcelFileDescriptor fd;
  private ZoomImageView image;
@@ -45,7 +49,8 @@ public class PdfPreviewActivity extends Activity {
   ip.bottomMargin = Ui.dp(this, 88);
   root.addView(image, ip);
 
-  View back = Icons.button(this, Icons.BACK, Color.WHITE, 44, this::finish);
+  View back = Icons.chrome(this, Icons.BACK, this::finish);
+  back.setContentDescription("Back");
   FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.LEFT);
   bp.setMargins(Ui.dp(this, 8), Ui.dp(this, 10), 0, 0);
   root.addView(back, bp);
@@ -55,12 +60,36 @@ public class PdfPreviewActivity extends Activity {
   lp.topMargin = Ui.dp(this, 16);
   root.addView(pageLabel, lp);
 
-  View shareCta = Ui.cta(this, "Share PDF", this::share);
-  FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 52), Gravity.BOTTOM);
-  sp.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
-  root.addView(shareCta, sp);
+  LinearLayout bar = Ui.row(this);
+  bar.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
+  View save = actionPill("Save", Icons.SAVE, Ui.RAIL, Color.WHITE, this::savePdf);
+  save.setBackground(Ui.glass(this, 14));
+  LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1);
+  saveLp.rightMargin = Ui.dp(this, 10);
+  bar.addView(save, saveLp);
+  View share = actionPill("Share PDF", Icons.SHARE, Ui.ACCENT, Color.WHITE, this::share);
+  bar.addView(share, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1.35f));
+  root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
   showPage(state == null ? 0 : state.getInt("page", 0));
+ }
+
+ private View actionPill(String label, int icon, int bg, int fg, Runnable action) {
+  LinearLayout box = Ui.row(this);
+  box.setGravity(Gravity.CENTER);
+  if (bg == Ui.ACCENT) box.setBackground(Ui.shape(this, bg, 14));
+  else box.setBackground(Ui.glass(this, 14));
+  box.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+  box.addView(new Icons.IconView(this, icon, fg), new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+  TextView t = Ui.light(this, label, 16, true);
+  t.setTextColor(fg);
+  t.setPadding(Ui.dp(this, 8), 0, 0, 0);
+  box.addView(t);
+  box.setOnClickListener(v -> action.run());
+  box.setContentDescription(label);
+  box.setClickable(true);
+  box.setFocusable(true);
+  return box;
  }
 
  void showPage(int number) {
@@ -84,6 +113,41 @@ public class PdfPreviewActivity extends Activity {
   i.putExtra(Intent.EXTRA_STREAM, Uri.parse("content://" + getPackageName() + ".files/" + getIntent().getStringExtra("file")));
   i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
   startActivity(Intent.createChooser(i, "Share PDF"));
+ }
+
+ void savePdf() {
+  Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  i.setType("application/pdf");
+  i.putExtra(Intent.EXTRA_TITLE, suggestedName());
+  startActivityForResult(i, SAVE);
+ }
+
+ String suggestedName() {
+  String name = getIntent().getStringExtra("name");
+  if (name == null || name.trim().isEmpty()) name = getIntent().getStringExtra("file");
+  if (name == null || name.trim().isEmpty()) name = "document.pdf";
+  name = name.replaceAll("[\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").trim();
+  if (name.isEmpty()) name = "document.pdf";
+  return name.toLowerCase().endsWith(".pdf") ? name : name + ".pdf";
+ }
+
+ @Override protected void onActivityResult(int request, int result, Intent data) {
+  super.onActivityResult(request, result, data);
+  if (request != SAVE) return;
+  if (result != RESULT_OK || data == null || data.getData() == null) return;
+  Uri dest = data.getData();
+  File src = new File(getFilesDir(), getIntent().getStringExtra("file"));
+  try (FileInputStream in = new FileInputStream(src); OutputStream out = getContentResolver().openOutputStream(dest)) {
+   if (out == null) throw new java.io.IOException("Could not open destination");
+   byte[] buf = new byte[8192];
+   int n;
+   while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+   out.flush();
+   Toast.makeText(this, "PDF saved", Toast.LENGTH_SHORT).show();
+  } catch (Exception e) {
+   Toast.makeText(this, "Could not save PDF. Please try again.", Toast.LENGTH_LONG).show();
+  }
  }
 
  @Override protected void onSaveInstanceState(Bundle b) { b.putInt("page", page); super.onSaveInstanceState(b); }
