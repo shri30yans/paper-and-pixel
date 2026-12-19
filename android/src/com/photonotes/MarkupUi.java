@@ -47,41 +47,75 @@ final class MarkupUi {
  static LinearLayout tray(Activity a, State state, Host host, Runnable openColor) {
   LinearLayout bar = Ui.row(a);
   bar.setGravity(Gravity.CENTER_VERTICAL);
-  bar.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+  bar.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
   bar.setBackground(Ui.shape(a, 0xFF242426, 22));
-  bar.setClipChildren(false);
-  bar.setClipToPadding(false);
-  android.widget.HorizontalScrollView pens = new android.widget.HorizontalScrollView(a);
-  pens.setHorizontalScrollBarEnabled(false);
-  LinearLayout penRow = Ui.row(a);
-  penRow.setGravity(Gravity.BOTTOM);
+  bar.setClipChildren(true);
+  bar.setClipToPadding(true);
+
+  android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(a);
+  scroll.setHorizontalScrollBarEnabled(false);
+  scroll.setClipChildren(true);
+  scroll.setClipToPadding(true);
+  scroll.setTag("toolScroll");
+  LinearLayout row = Ui.row(a);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setTag("toolRow");
   String[] styles = {InkCodec.PEN, InkCodec.PENCIL, InkCodec.HIGHLIGHTER, InkCodec.MARKER, "eraser"};
   for (String style : styles) {
    PenView pen = new PenView(a, style, state);
    pen.setOnClickListener(v -> host.onTool(style));
-   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 72));
-   lp.setMargins(Ui.dp(a, 2), 0, Ui.dp(a, 2), 0);
-   penRow.addView(pen, lp);
+   pen.setTag(style);
+   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 48), Ui.dp(a, 72));
+   lp.setMargins(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+   row.addView(pen, lp);
   }
-  pens.addView(penRow);
-  bar.addView(pens, new LinearLayout.LayoutParams(0, Ui.dp(a, 72), 1));
-  bar.addView(divider(a));
+  row.addView(toolDivider(a));
   ToolIcon lasso = new ToolIcon(a, Icons.LASSO, state, "lasso");
   lasso.setContentDescription("Lasso");
+  lasso.setTag("lasso");
   lasso.setOnClickListener(v -> host.onLasso());
-  bar.addView(lasso, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+  LinearLayout.LayoutParams lassoLp = new LinearLayout.LayoutParams(Ui.dp(a, 48), Ui.dp(a, 48));
+  lassoLp.setMargins(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+  row.addView(lasso, lassoLp);
   ToolIcon shapes = new ToolIcon(a, Icons.SHAPES, state, "shapes");
   shapes.setContentDescription("Shapes");
+  shapes.setTag("shapes");
   shapes.setOnClickListener(v -> host.onShapes());
-  LinearLayout.LayoutParams shapeLp = new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40));
-  shapeLp.leftMargin = Ui.dp(a, 6);
-  bar.addView(shapes, shapeLp);
-  bar.addView(divider(a));
+  LinearLayout.LayoutParams shapeLp = new LinearLayout.LayoutParams(Ui.dp(a, 48), Ui.dp(a, 48));
+  shapeLp.setMargins(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+  row.addView(shapes, shapeLp);
+  scroll.addView(row, new android.widget.HorizontalScrollView.LayoutParams(-2, -1));
+  bar.addView(scroll, new LinearLayout.LayoutParams(0, Ui.dp(a, 72), 1));
+  bar.addView(toolDivider(a));
   ColorChip chip = new ColorChip(a, state);
   chip.setContentDescription("Color picker");
   chip.setOnClickListener(v -> openColor.run());
-  bar.addView(chip, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
+  LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44));
+  chipLp.leftMargin = Ui.dp(a, 4);
+  bar.addView(chip, chipLp);
   return bar;
+ }
+
+ static void revealActiveTool(LinearLayout tray, State state) {
+  if (tray == null || state == null) return;
+  View scrollView = tray.findViewWithTag("toolScroll");
+  if (!(scrollView instanceof android.widget.HorizontalScrollView)) return;
+  final android.widget.HorizontalScrollView scroll = (android.widget.HorizontalScrollView) scrollView;
+  View target = null;
+  if (state.lasso) target = tray.findViewWithTag("lasso");
+  else if (state.shapes) target = tray.findViewWithTag("shapes");
+  else if (state.eraser) target = tray.findViewWithTag("eraser");
+  else if (state.style != null) target = tray.findViewWithTag(state.style);
+  if (target == null) return;
+  final View tool = target;
+  Runnable scrollTo = () -> {
+   int view = scroll.getWidth();
+   if (view <= 0 || tool.getWidth() <= 0) return;
+   int x = tool.getLeft() - Math.max(0, (view - tool.getWidth()) / 2);
+   scroll.smoothScrollTo(Math.max(0, x), 0);
+  };
+  scrollTo.run();
+  scroll.post(scrollTo);
  }
 
  static LinearLayout shapesPopover(Activity a, State state, Host host) {
@@ -145,10 +179,15 @@ final class MarkupUi {
  }
 
  private static View divider(Activity a) {
+  return toolDivider(a);
+ }
+
+ private static View toolDivider(Activity a) {
   View divider = new View(a);
   divider.setBackgroundColor(0xFF3A3A3C);
   LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(a, 1), Ui.dp(a, 28));
-  dlp.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), Ui.dp(a, 18));
+  dlp.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
+  dlp.gravity = Gravity.CENTER_VERTICAL;
   divider.setLayoutParams(dlp);
   return divider;
  }

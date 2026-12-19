@@ -338,6 +338,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   if (markupTray == null) return;
   markupTray.invalidate();
   invalidateTree(markupTray);
+  MarkupUi.revealActiveTool(markupTray, markup);
  }
 
  private void invalidateTree(View view) {
