@@ -269,6 +269,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   i.putExtra("file", p.source == null ? p.file : p.source);
   i.putExtra("report", report.id);
   i.putExtra("mode", "scan");
+  i.putExtra("page", index);
   startActivityForResult(i, SCAN);
  }
 
@@ -455,17 +456,10 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   super.onActivityResult(request, result, data);
   try { store.reload(); report = store.find(report.id); } catch (Exception ignored) {}
   if (report == null) { finish(); return; }
-  if (request == SCAN && result == RESULT_OK && data != null) {
+  if (request == SCAN && result == RESULT_OK) {
    ReportStore.Photo p = photo();
-   String previous = p.file;
-   String updated = data.getStringExtra("file");
-   if (updated != null) p.file = updated;
-   String source = data.getStringExtra("source");
-   if (source != null) p.source = source;
-   p.left = 0; p.top = 0; p.right = 1; p.bottom = 1;
    p.ink = ""; p.marks = ""; p.rotation = 0;
    save();
-   if (previous != null && !previous.equals(p.file) && !previous.equals(p.source)) new File(getFilesDir(), previous).delete();
   } else if (request == REORDER && result == RESULT_OK && data != null) {
    int[] order = data.getIntArrayExtra("order");
    if (order != null && order.length == report.photos.size()) {

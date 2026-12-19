@@ -56,7 +56,7 @@ public class CameraActivity extends Activity {
  private TextureView preview;
  private OverlayView overlay;
  private ImageView thumb;
- private TextView badge, flashLabel, batchLabel, processLabel;
+ private TextView badge, flashLabel;
  private View shutter, flashPulse;
  private HandlerThread thread;
  private Handler worker, ui;
@@ -67,7 +67,7 @@ public class CameraActivity extends Activity {
  private String cameraId, reportId, mode = "scan";
  private Size previewSize, analysisSize;
  private int sensorOrientation, flashMode = 0;
- private boolean hasFlash, opening, batch = true, analyzing;
+ private boolean hasFlash, opening, analyzing;
  private volatile boolean resumed;
  private ReportStore store;
  private ReportStore.Report report;
@@ -75,14 +75,12 @@ public class CameraActivity extends Activity {
  private final ArrayDeque<String> pendingFiles = new ArrayDeque<>();
  private final ExecutorService processor = Executors.newSingleThreadExecutor();
  private float[] lastQuad;
- private int processing;
  private long lastAnalyzeAt;
 
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
   reportId = getIntent().getStringExtra("report");
   mode = getPreferences(0).getString("capture_mode", "scan");
-  batch = getPreferences(0).getBoolean("batch_mode", true);
   ui = new Handler(getMainLooper());
   try { store = new ReportStore(this); report = store.find(reportId); } catch (Exception e) { report = null; }
   if (report == null) { Toast.makeText(this, "Could not open this document.", Toast.LENGTH_LONG).show(); finish(); return; }
@@ -108,16 +106,6 @@ public class CameraActivity extends Activity {
   FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.LEFT);
   cp.setMargins(Ui.dp(this, 16), Ui.dp(this, 12), 0, 0);
   root.addView(close, cp);
-
-  batchLabel = Ui.pill(this, batch ? "Batch" : "Single");
-  batchLabel.setOnClickListener(v -> {
-   batch = !batch;
-   getPreferences(0).edit().putBoolean("batch_mode", batch).apply();
-   batchLabel.setText(batch ? "Batch" : "Single");
-  });
-  FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-  bl.topMargin = Ui.dp(this, 16);
-  root.addView(batchLabel, bl);
 
   LinearLayout flash = Ui.column(this);
   flash.setGravity(Gravity.CENTER);
@@ -171,9 +159,6 @@ public class CameraActivity extends Activity {
   badge.setGravity(Gravity.CENTER);
   badge.setBackground(Ui.shape(this, Ui.ACCENT, 10));
   stack.addView(badge, new FrameLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20), Gravity.TOP | Gravity.RIGHT));
-  processLabel = Ui.light(this, "", 10, true);
-  processLabel.setGravity(Gravity.CENTER);
-  stack.addView(processLabel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
   stack.setOnClickListener(v -> openReview());
 
   HorizontalScrollView modes = new HorizontalScrollView(this);
@@ -224,7 +209,6 @@ public class CameraActivity extends Activity {
   badge.setText(count == 0 ? "" : String.valueOf(count));
   badge.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
   thumb.setVisibility(count == 0 ? View.INVISIBLE : View.VISIBLE);
-  processLabel.setText(processing > 0 ? "…" : "");
   if (count > 0) thumb.setImageBitmap(PageRenderer.compose(this, report.photos.get(count - 1), 160));
   else thumb.setImageDrawable(null);
   overlay.setVisibility("photo".equals(mode) ? View.GONE : View.VISIBLE);
@@ -441,70 +425,20 @@ public class CameraActivity extends Activity {
    buffer.get(bytes);
    try (FileOutputStream out = openFileOutput(name, 0)) { out.write(bytes); }
    final float[] quad = lastQuad == null ? null : lastQuad.clone();
-   if (batch && !"photo".equals(mode)) processBatch(name, quad);
-   else runOnUiThread(() -> openScan(name));
+   runOnUiThread(() -> openScan(name, quad));
   } catch (Exception e) {
    runOnUiThread(() -> Toast.makeText(this, "Could not save photo. Try again.", Toast.LENGTH_LONG).show());
   }
  }
 
- private void processBatch(String source, float[] quad) {
-  processing++;
-  runOnUiThread(this::refreshChrome);
-  processor.execute(() -> {
-   String scanned = "scan_" + UUID.randomUUID() + ".jpg";
-   try {
-    Bitmap image = PhotoLoader.load(new File(getFilesDir(), source), 2200);
-    if (image == null) throw new java.io.IOException();
-    float[] corners = quad != null ? quad : Detect.fromBitmap(image);
-    if (corners == null) corners = QuadMath.inset("card".equals(mode) ? 0.12f : 0.05f);
-    Bitmap page = ScanProcessor.scan(image, corners, mode);
-    try (FileOutputStream out = openFileOutput(scanned, 0)) { page.compress(Bitmap.CompressFormat.JPEG, 92, out); }
-    page.recycle(); image.recycle();
-    runOnUiThread(() -> {
-     addProcessed(scanned, source);
-     processing = Math.max(0, processing - 1);
-     flyThumb();
-     refreshChrome();
-    });
-   } catch (Exception e) {
-    new File(getFilesDir(), scanned).delete();
-    runOnUiThread(() -> { processing = Math.max(0, processing - 1); refreshChrome(); Toast.makeText(this, "Could not process that page.", Toast.LENGTH_SHORT).show(); });
-   }
-  });
- }
+ private void openScan(String file) { openScan(file, lastQuad); }
 
- private void flyThumb() {
-  thumb.setScaleX(0.7f); thumb.setScaleY(0.7f); thumb.setAlpha(0.4f);
-  thumb.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(180).start();
- }
-
- private void addProcessed(String file, String source) {
-  try {
-   store.reload();
-   report = store.find(reportId);
-   if (report == null) return;
-   ReportStore.Photo photo = new ReportStore.Photo(file, "", 0, 0, 1, 1);
-   photo.source = source;
-   photo.capturedAt = new SimpleDateFormat("d MMM yyyy HH:mm", Locale.US).format(new Date());
-   if ("scan".equals(mode) || "card".equals(mode)) photo.filter = "document";
-   else if ("whiteboard".equals(mode)) photo.filter = "whiteboard";
-   if ("card".equals(mode)) {
-    boolean needBack = !report.photos.isEmpty() && "id_front".equals(report.photos.get(report.photos.size() - 1).kind);
-    photo.kind = needBack ? "id_back" : "id_front";
-   }
-   report.photos.add(photo);
-   store.save();
-  } catch (Exception e) {
-   Toast.makeText(this, "Could not save this page.", Toast.LENGTH_LONG).show();
-  }
- }
-
- private void openScan(String file) {
+ private void openScan(String file, float[] quad) {
   Intent i = new Intent(this, ScanActivity.class);
   i.putExtra("file", file);
   i.putExtra("report", reportId);
   i.putExtra("mode", mode);
+  if (quad != null) i.putExtra("quad", quad);
   startActivityForResult(i, SCAN);
  }
 
@@ -533,11 +467,8 @@ public class CameraActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   if (request == SCAN) {
-   if (result == RESULT_OK && data != null) {
-    addPage(data);
-    if (data.getBooleanExtra("review", false)) openReview();
-   }
    refreshChrome();
+   if (result == RESULT_OK && data != null && data.getBooleanExtra("review", false)) openReview();
   } else if (request == PICK && result == RESULT_OK && data != null && data.getData() != null) {
    copySelected(data.getData());
   } else if (request == REVIEW) {
@@ -559,29 +490,6 @@ public class CameraActivity extends Activity {
     runOnUiThread(() -> Toast.makeText(this, "Could not open that image.", Toast.LENGTH_LONG).show());
    }
   });
- }
-
- private void addPage(Intent data) {
-  try {
-   store.reload();
-   report = store.find(reportId);
-   if (report == null) return;
-   String file = data.getStringExtra("file");
-   String source = data.getStringExtra("source");
-   ReportStore.Photo photo = new ReportStore.Photo(file, "", 0, 0, 1, 1);
-   photo.source = source == null ? file : source;
-   photo.capturedAt = new SimpleDateFormat("d MMM yyyy HH:mm", Locale.US).format(new Date());
-   if ("scan".equals(mode) || "card".equals(mode)) photo.filter = "document";
-   else if ("whiteboard".equals(mode)) photo.filter = "whiteboard";
-   if ("card".equals(mode)) {
-    boolean needBack = !report.photos.isEmpty() && "id_front".equals(report.photos.get(report.photos.size() - 1).kind);
-    photo.kind = needBack ? "id_back" : "id_front";
-   }
-   report.photos.add(photo);
-   store.save();
-  } catch (Exception e) {
-   Toast.makeText(this, "Could not save this page.", Toast.LENGTH_LONG).show();
-  }
  }
 
  private void fail(String message) {

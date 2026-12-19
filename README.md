@@ -19,7 +19,8 @@ PDF Maker brings that workflow together: capture a page with live border detecti
 - Fits each page to portrait or landscape PDF pages without cutting off the image.
 - Previews the resulting PDF before sharing, with pinch-to-zoom.
 - Removes a PDF password offline and can export Original, Email, Under 2 MB, or Smallest files.
-- Supports batch scanning, ID card front/back pages, callouts, saved signatures, cover pages, and 2-up or 4-up layouts.
+- Opens the crop screen after every capture, with a thumbnail strip for the current set of pages.
+- Supports ID card front/back pages, callouts, saved signatures, cover pages, and 2-up or 4-up layouts.
 - Works offline until you choose an app to share the PDF.
 
 Paper detection works best when the page contrasts with its surroundings; the corners are always adjustable. Scans are processed locally. This app does not perform OCR.
