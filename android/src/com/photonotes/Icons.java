@@ -1,0 +1,167 @@
+package com.photonotes;
+
+import android.app.Activity;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+final class Icons {
+ static final int CLOSE = 1, BACK = 2, NEXT = 27, FLASH = 3, FLASH_OFF = 4, FLASH_AUTO = 5, GALLERY = 6,
+   CROP = 7, INK = 8, TEXT = 9, ROTATE = 10, DELETE = 11, CHEVRON_UP = 12, CHEVRON_DOWN = 13,
+   FILTERS = 14, REORDER = 15, ADD = 16, CHECK = 17, CAMERA = 18, RETAKE = 19, RESET = 20,
+   SHARE = 21, PLUS = 22, MORE = 23, UNDO = 24, CLEAR = 25, DOC = 26;
+
+ static View button(Activity a, int icon, int color, int sizeDp, Runnable action) {
+  IconView v = new IconView(a, icon, color);
+  int s = Ui.dp(a, sizeDp);
+  v.setMinimumWidth(s);
+  v.setMinimumHeight(s);
+  v.setOnClickListener(x -> action.run());
+  v.setClickable(true);
+  v.setFocusable(true);
+  return v;
+ }
+
+ static View circle(Activity a, int icon, int bg, int fg, int sizeDp, Runnable action) {
+  IconView v = new IconView(a, icon, fg);
+  v.setBackground(Ui.shape(a, bg, sizeDp / 2));
+  v.setOnClickListener(x -> action.run());
+  v.setClickable(true);
+  return v;
+ }
+
+ static LinearLayout labeled(Activity a, int icon, String label, int color, Runnable action) {
+  LinearLayout box = Ui.column(a);
+  box.setGravity(Gravity.CENTER);
+  box.setPadding(Ui.dp(a, 8), Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6));
+  IconView v = new IconView(a, icon, color);
+  box.addView(v, new LinearLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26)));
+  TextView t = Ui.light(a, label, 11, false);
+  t.setTextColor(color);
+  t.setGravity(Gravity.CENTER);
+  t.setPadding(0, Ui.dp(a, 4), 0, 0);
+  box.addView(t);
+  box.setOnClickListener(x -> action.run());
+  box.setContentDescription(label);
+  box.setClickable(true);
+  return box;
+ }
+
+ static LinearLayout railItem(Activity a, int icon, String label, Runnable action) {
+  LinearLayout row = Ui.row(a);
+  row.setPadding(Ui.dp(a, 14), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 10));
+  TextView t = Ui.light(a, label, 15, false);
+  t.setTextColor(Color.WHITE);
+  row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+  row.addView(new IconView(a, icon, Color.WHITE), new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
+  row.setOnClickListener(x -> action.run());
+  row.setContentDescription(label);
+  row.setClickable(true);
+  return row;
+ }
+
+ static final class IconView extends View {
+  private final int icon;
+  private final int color;
+  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+  IconView(Activity a, int icon, int color) {
+   super(a);
+   this.icon = icon;
+   this.color = color;
+  }
+
+  void setIconColor(int c) { invalidate(); }
+
+  @Override protected void onDraw(Canvas c) {
+   float s = Math.min(getWidth(), getHeight());
+   c.save();
+   c.translate((getWidth() - s) / 2f, (getHeight() - s) / 2f);
+   c.scale(s / 24f, s / 24f);
+   paint.setColor(color);
+   paint.setStyle(Paint.Style.STROKE);
+   paint.setStrokeWidth(1.8f);
+   paint.setStrokeCap(Paint.Cap.ROUND);
+   paint.setStrokeJoin(Paint.Join.ROUND);
+   drawIcon(c, icon, paint);
+   c.restore();
+  }
+ }
+
+ static void drawIcon(Canvas c, int icon, Paint paint) {
+  Path p = new Path();
+  switch (icon) {
+   case CLOSE:
+    c.drawLine(6, 6, 18, 18, paint); c.drawLine(18, 6, 6, 18, paint); break;
+   case BACK:
+    p.moveTo(14.5f, 5); p.lineTo(8, 12); p.lineTo(14.5f, 19); c.drawPath(p, paint); break;
+   case NEXT:
+    p.moveTo(9.5f, 5); p.lineTo(16, 12); p.lineTo(9.5f, 19); c.drawPath(p, paint); break;
+   case FLASH:
+    paint.setStyle(Paint.Style.FILL); p.moveTo(13, 2); p.lineTo(6, 13); p.lineTo(11, 13); p.lineTo(10, 22); p.lineTo(18, 10); p.lineTo(13, 10); p.close(); c.drawPath(p, paint); break;
+   case FLASH_OFF:
+    paint.setStyle(Paint.Style.STROKE); p.moveTo(13, 2); p.lineTo(6, 13); p.lineTo(11, 13); p.lineTo(10, 22); p.lineTo(18, 10); p.lineTo(13, 10); p.close(); c.drawPath(p, paint); c.drawLine(5, 4, 19, 20, paint); break;
+   case FLASH_AUTO:
+    paint.setStyle(Paint.Style.FILL); p.moveTo(12, 3); p.lineTo(7, 12); p.lineTo(11, 12); p.lineTo(10, 20); p.lineTo(16, 11); p.lineTo(12, 11); p.close(); c.drawPath(p, paint);
+    paint.setStyle(Paint.Style.STROKE); paint.setTextSize(6); c.drawText("A", 16.2f, 21.5f, paint); break;
+   case GALLERY:
+    c.drawRoundRect(new RectF(3.5f, 5.5f, 20.5f, 18.5f), 2.2f, 2.2f, paint);
+    c.drawCircle(9, 10, 1.5f, paint); p.moveTo(5, 16.5f); p.lineTo(10, 12); p.lineTo(13, 14.5f); p.lineTo(16, 11.5f); p.lineTo(19.5f, 16.5f); c.drawPath(p, paint); break;
+   case CROP:
+    c.drawLine(7, 3, 7, 17, paint); c.drawLine(7, 17, 21, 17, paint); c.drawLine(3, 7, 17, 7, paint); c.drawLine(17, 7, 17, 21, paint); break;
+   case INK:
+    p.moveTo(4, 16); p.cubicTo(8, 8, 10, 18, 14, 10); p.cubicTo(16, 6, 18, 12, 20, 8); c.drawPath(p, paint);
+    c.drawLine(4, 20, 14, 20, paint); break;
+   case TEXT:
+    paint.setStyle(Paint.Style.FILL); paint.setTextSize(16); paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); c.drawText("A", 6.2f, 18.5f, paint); break;
+   case ROTATE:
+    c.drawArc(new RectF(5, 5, 19, 19), 40, 250, false, paint); p.moveTo(16.5f, 4.5f); p.lineTo(19.5f, 8); p.lineTo(15, 8.8f); c.drawPath(p, paint); break;
+   case DELETE:
+    c.drawLine(5, 7, 19, 7, paint); c.drawLine(9, 7, 9.5f, 4.5f, paint); c.drawLine(15, 7, 14.5f, 4.5f, paint); c.drawLine(9.5f, 4.5f, 14.5f, 4.5f, paint);
+    c.drawRoundRect(new RectF(7, 7, 17, 20), 1.5f, 1.5f, paint); c.drawLine(10.5f, 10, 10.5f, 17, paint); c.drawLine(13.5f, 10, 13.5f, 17, paint); break;
+   case CHEVRON_UP:
+    p.moveTo(6, 14); p.lineTo(12, 8); p.lineTo(18, 14); c.drawPath(p, paint); break;
+   case CHEVRON_DOWN:
+    p.moveTo(6, 10); p.lineTo(12, 16); p.lineTo(18, 10); c.drawPath(p, paint); break;
+   case FILTERS:
+    c.drawCircle(12, 12, 7.5f, paint); paint.setStyle(Paint.Style.FILL); c.drawCircle(12, 12, 3.2f, paint); break;
+   case REORDER:
+    paint.setStyle(Paint.Style.FILL);
+    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) c.drawCircle(6 + x * 6, 6 + y * 6, 1.35f, paint);
+    break;
+   case ADD:
+    c.drawRoundRect(new RectF(4, 6, 16, 18), 2, 2, paint); c.drawCircle(17.5f, 16.5f, 4, paint); c.drawLine(17.5f, 14.4f, 17.5f, 18.6f, paint); c.drawLine(15.4f, 16.5f, 19.6f, 16.5f, paint); break;
+   case CHECK:
+    p.moveTo(5, 12.5f); p.lineTo(10, 17.5f); p.lineTo(19, 7); c.drawPath(p, paint); break;
+   case CAMERA:
+    c.drawRoundRect(new RectF(3.5f, 7, 20.5f, 18.5f), 2.4f, 2.4f, paint); c.drawCircle(12, 12.6f, 3.3f, paint); c.drawLine(8, 7, 9.5f, 4.8f, paint); c.drawLine(9.5f, 4.8f, 14.5f, 4.8f, paint); c.drawLine(14.5f, 4.8f, 16, 7, paint); break;
+   case RETAKE:
+    c.drawRoundRect(new RectF(3.5f, 8, 16.5f, 18.5f), 2, 2, paint); c.drawCircle(10, 13.2f, 2.6f, paint);
+    c.drawArc(new RectF(13, 4, 21, 12), 200, 220, false, paint); break;
+   case RESET:
+    c.drawLine(5, 9, 5, 5, paint); c.drawLine(5, 5, 9, 5, paint); c.drawLine(19, 9, 19, 5, paint); c.drawLine(19, 5, 15, 5, paint);
+    c.drawLine(5, 15, 5, 19, paint); c.drawLine(5, 19, 9, 19, paint); c.drawLine(19, 15, 19, 19, paint); c.drawLine(19, 19, 15, 19, paint); break;
+   case SHARE:
+    c.drawCircle(7, 12, 2.2f, paint); c.drawCircle(17, 6.5f, 2.2f, paint); c.drawCircle(17, 17.5f, 2.2f, paint);
+    c.drawLine(9, 11, 15, 7.5f, paint); c.drawLine(9, 13, 15, 16.5f, paint); break;
+   case PLUS:
+    c.drawLine(12, 5, 12, 19, paint); c.drawLine(5, 12, 19, 12, paint); break;
+   case MORE:
+    paint.setStyle(Paint.Style.FILL); c.drawCircle(6, 12, 1.6f, paint); c.drawCircle(12, 12, 1.6f, paint); c.drawCircle(18, 12, 1.6f, paint); break;
+   case UNDO:
+    c.drawArc(new RectF(5, 6, 19, 20), 200, 230, false, paint); p.moveTo(5, 6); p.lineTo(5, 11); p.lineTo(10, 10); c.drawPath(p, paint); break;
+   case CLEAR:
+    c.drawLine(6, 6, 18, 18, paint); c.drawLine(18, 6, 6, 18, paint); break;
+   case DOC:
+    c.drawRoundRect(new RectF(6, 3.5f, 18, 20.5f), 1.8f, 1.8f, paint); c.drawLine(9, 8, 15, 8, paint); c.drawLine(9, 12, 15, 12, paint); c.drawLine(9, 16, 13, 16, paint); break;
+   default:
+    c.drawCircle(12, 12, 7, paint);
+  }
+ }
+}

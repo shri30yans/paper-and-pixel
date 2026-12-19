@@ -108,3 +108,32 @@ pub extern "system" fn Java_com_photonotes_MainActivity_writePdf(
             .map_or(std::ptr::null_mut(), |s| s.into_raw()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::pdf;
+
+    #[test]
+    fn pdf_embeds_jpeg_pages_and_orientations() {
+        let portrait = vec![0xff, 0xd8, 0xff, 0xd9];
+        let landscape = vec![0xff, 0xd8, 0x00, 0xd9];
+        let out = pdf(&[portrait.clone(), landscape.clone()], &[0, 1]);
+        let text = String::from_utf8_lossy(&out);
+        assert!(out.starts_with(b"%PDF-1.4"));
+        assert!(text.contains("/Count 2"));
+        assert!(text.contains("/MediaBox [0 0 595 842]"));
+        assert!(text.contains("/MediaBox [0 0 842 595]"));
+        assert!(text.contains("/Filter /DCTDecode"));
+        assert!(out.windows(portrait.len()).any(|w| w == portrait.as_slice()));
+        assert!(out.windows(landscape.len()).any(|w| w == landscape.as_slice()));
+        assert!(text.contains("%%EOF"));
+    }
+
+    #[test]
+    fn empty_document_still_writes_a_valid_trailer() {
+        let out = pdf(&[], &[]);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("/Count 0"));
+        assert!(text.contains("trailer"));
+    }
+}

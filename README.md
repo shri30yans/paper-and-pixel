@@ -1,35 +1,28 @@
-# Paper & Pixel
+# PDF Maker
 
-Paper & Pixel is an offline Android app for turning a sequence of photos and captions into a PDF you can preview and share.
+PDF Maker is an offline Android app for turning photos into a PDF you can preview and share.
 
 ## The problem
 
 Photos often end up scattered across a camera roll, while the details that give each image context live somewhere else. Combining them into a clear, ordered document can mean switching between several apps and repeating the same steps for every photo.
 
-Paper & Pixel brings that workflow together: capture an image, scan or crop it, optionally add a caption, and continue to the next one. When the report is ready, arrange the photos, preview the PDF, and share it using any compatible app.
-
-## App images
-
-Portrait-format views of the landscape Android interface:
-
-<img src="docs/images/reports.svg" alt="Paper & Pixel home screen and reports" width="340"> <img src="docs/images/capture.svg" alt="Paper & Pixel report screen" width="340">
+PDF Maker brings that workflow together: capture a page with live border detection, adjust the crop, ink or caption the image, and continue to the next one. When the document is ready, arrange the pages, preview the PDF, and share it using any compatible app.
 
 ## What it does
 
-- Keeps multiple reports on the device for later editing.
-- Uses a lightweight in-app camera or imports images from the gallery.
-- Detects a paper page after capture, lets you adjust all four corners, and straightens and brightens the scan.
-- Offers Photo and Document capture modes; Document opens page detection automatically.
-- Adds an optional caption and an adjustable crop to each photo.
-- Fits caption-free images to portrait or landscape PDF pages without cutting off the image.
-- Returns directly to the camera for the next photo, or finishes the capture session.
-- Reorders photos in a thumbnail overview with drag and drop.
+- Keeps multiple documents on the device for later editing.
+- Uses a full-screen in-app camera with real-time document border detection, flash modes, and a gallery picker.
+- Offers Whiteboard, Scan, Business Card, and Photo capture modes.
+- Lets you adjust a detected page with corner handles and edge midpoint handles, then rotate, retake, or reset the border.
+- Reviews pages on a dark editor with crop, ink, movable captions, rotate, delete, filters, and drag-and-drop reordering.
+- Burns ink strokes and caption position/size into the preview and the exported PDF.
+- Fits each page to portrait or landscape PDF pages without cutting off the image.
 - Previews the resulting PDF before sharing.
 - Works offline until you choose an app to share the PDF.
 
-Paper detection works best when the page contrasts with its surroundings; the corners are always adjustable. Scans are processed locally. The cleaned scan is grayscale, and the original photo is retained for editing. This app does not perform OCR.
+Paper detection works best when the page contrasts with its surroundings; the corners are always adjustable. Scans are processed locally. This app does not perform OCR.
 
-The interface is native Android; a Rust library assembles the PDF. PDF pages are rendered as images, so the text is visible but cannot be selected or searched. Reports are stored locally and are removed if the app is uninstalled or its data is cleared.
+The interface is native Android; a Rust library assembles the PDF. PDF pages are rendered as images, so the text is visible but cannot be selected or searched. Documents are stored locally and are removed if the app is uninstalled or its data is cleared.
 
 ## Build and install
 
@@ -40,15 +33,24 @@ You need Rust with the `aarch64-linux-android` target, a JDK, and an Android SDK
 ```sh
 rustup target add aarch64-linux-android
 ./build.sh
-adb install -r build/PaperAndPixel.apk
+adb install -r build/PdfMaker.apk
 ```
 
 The script creates a local development signing key in `build/debug.keystore`. Keep that key if you want later builds to update an installation signed with it. This build is not signed for release distribution.
 
-## Check page detection
+The Android package remains `com.photonotes` so existing installs keep their local documents.
+
+## Tests
 
 ```sh
-mkdir -p /tmp/photo-notes-tests
-javac -d /tmp/photo-notes-tests android/src/com/photonotes/PaperDetector.java tests/PaperDetectorTest.java
-java -cp /tmp/photo-notes-tests com.photonotes.PaperDetectorTest
+mkdir -p /tmp/pdf-maker-tests
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/PaperDetector.java tests/PaperDetectorTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.PaperDetectorTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java tests/InkCodecTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.InkCodecTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/QuadMath.java tests/QuadMathTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.QuadMathTest
+javac -d /tmp/pdf-maker-tests android/src/com/photonotes/InkCodec.java android/src/com/photonotes/CaptionMath.java tests/CaptionMathTest.java
+java -cp /tmp/pdf-maker-tests com.photonotes.CaptionMathTest
+cargo test
 ```

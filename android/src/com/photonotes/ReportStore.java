@@ -10,19 +10,99 @@ import java.util.UUID;
 
 final class ReportStore {
  static final class Photo {
-  String file, caption, source; float left, top, right, bottom;
-  Photo(String f, String c, float l, float t, float r, float b) { file=f;source=f;caption=c;left=l;top=t;right=r;bottom=b; }
-  JSONObject json() throws JSONException { JSONObject o=new JSONObject();o.put("file",file);o.put("source",source);o.put("caption",caption);o.put("left",left);o.put("top",top);o.put("right",right);o.put("bottom",bottom);return o; }
+  String file, caption, source, ink, filter;
+  float left, top, right, bottom;
+  float captionX, captionY, captionSize;
+  int captionColor, rotation;
+
+  Photo(String f, String c, float l, float t, float r, float b) {
+   file = f; source = f; caption = c == null ? "" : c;
+   left = l; top = t; right = r; bottom = b;
+   captionX = CaptionMath.DEFAULT_X; captionY = CaptionMath.DEFAULT_Y;
+   captionSize = CaptionMath.DEFAULT_SIZE; captionColor = CaptionMath.DEFAULT_COLOR;
+   ink = ""; filter = "original"; rotation = 0;
+  }
+
+  Photo copy() {
+   Photo p = new Photo(file, caption, left, top, right, bottom);
+   p.source = source; p.ink = ink; p.filter = filter; p.rotation = rotation;
+   p.captionX = captionX; p.captionY = captionY; p.captionSize = captionSize; p.captionColor = captionColor;
+   return p;
+  }
+
+  JSONObject json() throws JSONException {
+   JSONObject o = new JSONObject();
+   o.put("file", file); o.put("source", source); o.put("caption", caption);
+   o.put("left", left); o.put("top", top); o.put("right", right); o.put("bottom", bottom);
+   o.put("captionX", captionX); o.put("captionY", captionY); o.put("captionSize", captionSize);
+   o.put("captionColor", captionColor); o.put("ink", ink == null ? "" : ink);
+   o.put("filter", filter == null ? "original" : filter); o.put("rotation", rotation);
+   return o;
+  }
+
+  static Photo from(JSONObject p) throws JSONException {
+   Photo photo = new Photo(p.getString("file"), p.optString("caption"), (float) p.optDouble("left", 0), (float) p.optDouble("top", 0), (float) p.optDouble("right", 1), (float) p.optDouble("bottom", 1));
+   photo.source = p.optString("source", photo.file);
+   photo.captionX = CaptionMath.clampX((float) p.optDouble("captionX", CaptionMath.DEFAULT_X));
+   photo.captionY = CaptionMath.clampY((float) p.optDouble("captionY", CaptionMath.DEFAULT_Y));
+   photo.captionSize = CaptionMath.clampSize((float) p.optDouble("captionSize", CaptionMath.DEFAULT_SIZE));
+   photo.captionColor = p.optInt("captionColor", CaptionMath.DEFAULT_COLOR);
+   photo.ink = p.optString("ink", "");
+   photo.filter = p.optString("filter", "original");
+   photo.rotation = ((p.optInt("rotation", 0) % 360) + 360) % 360;
+   return photo;
+  }
  }
+
  static final class Report {
-  String id, title; ArrayList<Photo> photos=new ArrayList<>();
-  Report(String i,String t){id=i;title=t;}
-  JSONObject json() throws JSONException {JSONObject o=new JSONObject();o.put("id",id);o.put("title",title);JSONArray a=new JSONArray();for(Photo p:photos)a.put(p.json());o.put("photos",a);return o;}
+  String id, title;
+  ArrayList<Photo> photos = new ArrayList<>();
+  Report(String i, String t) { id = i; title = t; }
+  JSONObject json() throws JSONException {
+   JSONObject o = new JSONObject();
+   o.put("id", id); o.put("title", title);
+   JSONArray a = new JSONArray();
+   for (Photo p : photos) a.put(p.json());
+   o.put("photos", a);
+   return o;
+  }
  }
+
  private final SharedPreferences prefs;
- final ArrayList<Report> reports=new ArrayList<>();
- ReportStore(Context c) throws JSONException {prefs=c.getSharedPreferences("reports_v2",Context.MODE_PRIVATE);JSONArray all=new JSONArray(prefs.getString("reports","[]"));for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);Report r=new Report(o.getString("id"),o.optString("title"));JSONArray a=o.optJSONArray("photos");if(a!=null)for(int j=0;j<a.length();j++){JSONObject p=a.getJSONObject(j);Photo photo=new Photo(p.getString("file"),p.optString("caption"),(float)p.optDouble("left",0),(float)p.optDouble("top",0),(float)p.optDouble("right",1),(float)p.optDouble("bottom",1));photo.source=p.optString("source",photo.file);r.photos.add(photo);}reports.add(r);}}
- Report create(){Report r=new Report(UUID.randomUUID().toString(),"");reports.add(0,r);return r;}
- Report find(String id){for(Report r:reports)if(r.id.equals(id))return r;return null;}
- void save() throws JSONException {JSONArray a=new JSONArray();for(Report r:reports)a.put(r.json());if(!prefs.edit().putString("reports",a.toString()).commit())throw new IllegalStateException("Could not save reports");}
+ final ArrayList<Report> reports = new ArrayList<>();
+
+ ReportStore(Context c) throws JSONException {
+  prefs = c.getSharedPreferences("reports_v2", Context.MODE_PRIVATE);
+  reload();
+ }
+
+ void reload() throws JSONException {
+  reports.clear();
+  JSONArray all = new JSONArray(prefs.getString("reports", "[]"));
+  for (int i = 0; i < all.length(); i++) {
+   JSONObject o = all.getJSONObject(i);
+   Report r = new Report(o.getString("id"), o.optString("title"));
+   JSONArray a = o.optJSONArray("photos");
+   if (a != null) for (int j = 0; j < a.length(); j++) r.photos.add(Photo.from(a.getJSONObject(j)));
+   reports.add(r);
+  }
+ }
+
+ Report create() {
+  Report r = new Report(UUID.randomUUID().toString(), "");
+  reports.add(0, r);
+  return r;
+ }
+
+ Report find(String id) {
+  if (id == null) return null;
+  for (Report r : reports) if (r.id.equals(id)) return r;
+  return null;
+ }
+
+ void save() throws JSONException {
+  JSONArray a = new JSONArray();
+  for (Report r : reports) a.put(r.json());
+  if (!prefs.edit().putString("reports", a.toString()).commit()) throw new IllegalStateException("Could not save documents");
+ }
 }

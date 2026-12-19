@@ -21,7 +21,7 @@ final class PhotoLoader {
   if (bitmap == null) return null;
   int orientation = ExifInterface.ORIENTATION_NORMAL;
   try { orientation = new ExifInterface(file.getAbsolutePath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL); }
-  catch (IOException | RuntimeException e) { Log.w("PhotoNotes", "Photo metadata unavailable", e); }
+  catch (IOException | RuntimeException e) { Log.w("PdfMaker", "Photo metadata unavailable", e); }
   Matrix transform = new Matrix();
   switch (orientation) {
    case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: transform.setScale(-1, 1); break;

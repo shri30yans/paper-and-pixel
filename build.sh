@@ -27,5 +27,5 @@ cp build/dex/classes.dex build/apk/
 (cd build/apk && zip -qr ../unsigned.apk classes.dex lib)
 "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 if [ ! -f build/debug.keystore ]; then keytool -genkeypair -keystore build/debug.keystore -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug' -keyalg RSA -validity 10000 >/dev/null 2>&1; fi
-"$BT/apksigner" sign --ks build/debug.keystore --ks-pass pass:android --key-pass pass:android --out build/PaperAndPixel.apk build/aligned.apk
-printf 'Built %s/build/PaperAndPixel.apk\n' "$PWD"
+"$BT/apksigner" sign --ks build/debug.keystore --ks-pass pass:android --key-pass pass:android --out build/PdfMaker.apk build/aligned.apk
+printf 'Built %s/build/PdfMaker.apk\n' "$PWD"
