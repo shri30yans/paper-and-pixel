@@ -36,7 +36,9 @@ public class ScanActivity extends Activity {
   mode = getIntent().getStringExtra("mode");
   if (mode == null) mode = "scan";
   reportId = getIntent().getStringExtra("report");
-  pageIndex = getIntent().getIntExtra("page", -1);
+  pageIndex = state == null ? getIntent().getIntExtra("page", -1) : state.getInt("page", getIntent().getIntExtra("page", -1));
+  if (state != null && state.getString("file") != null) file = state.getString("file");
+  if (state != null && state.getString("source") != null) sourceFile = state.getString("source");
   try { store = new ReportStore(this); report = store.find(reportId); } catch (Exception ignored) {}
   if (!loadPage(file, getIntent().getFloatArrayExtra("quad"), state == null ? null : state.getFloatArray("quad"))) {
    Toast.makeText(this, "Could not open this photo.", Toast.LENGTH_LONG).show();
@@ -226,6 +228,7 @@ public class ScanActivity extends Activity {
     }
     scanned.recycle();
     runOnUiThread(() -> {
+     if (isFinishing()) { processing = false; return; }
      savePage(name);
      processing = false;
      dirty = false;
@@ -233,7 +236,7 @@ public class ScanActivity extends Activity {
     });
    } catch (Exception e) {
     new File(getFilesDir(), name).delete();
-    runOnUiThread(() -> { processing = false; Toast.makeText(this, "Couldn't create the scan. Check the corners and try again.", Toast.LENGTH_LONG).show(); });
+    runOnUiThread(() -> { processing = false; if (!isFinishing()) Toast.makeText(this, "Couldn't create the scan. Check the corners and try again.", Toast.LENGTH_LONG).show(); });
    }
   }).start();
  }
@@ -272,7 +275,16 @@ public class ScanActivity extends Activity {
 
  @Override protected void onSaveInstanceState(Bundle state) {
   if (quad != null) state.putFloatArray("quad", quad.selection());
+  state.putInt("page", pageIndex);
+  state.putString("file", file);
+  state.putString("source", sourceFile);
   super.onSaveInstanceState(state);
+ }
+
+ @Override protected void onDestroy() {
+  Bitmaps.recycle(image);
+  image = null;
+  super.onDestroy();
  }
 
  @Override public void onBackPressed() { cancel(); }

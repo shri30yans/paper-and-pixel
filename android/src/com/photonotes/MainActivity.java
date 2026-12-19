@@ -3,11 +3,8 @@ package com.photonotes;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -268,12 +265,13 @@ public class MainActivity extends Activity {
     File f = PdfBuilder.create(this, current);
     runOnUiThread(() -> {
      generating = false;
+     if (isFinishing()) return;
      Intent i = new Intent(this, PdfPreviewActivity.class);
      i.putExtra("file", f.getName());
      startActivity(i);
     });
    } catch (Exception e) {
-    runOnUiThread(() -> { generating = false; message("Could not prepare PDF: " + e.getMessage()); });
+    runOnUiThread(() -> { generating = false; if (!isFinishing()) message("Could not prepare PDF: " + e.getMessage()); });
    }
   }).start();
  }

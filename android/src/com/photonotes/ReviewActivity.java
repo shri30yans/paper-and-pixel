@@ -227,7 +227,6 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
   bare.ink = ""; bare.caption = ""; bare.marks = ""; bare.stamps = "";
   Bitmap next = PageRenderer.compose(this, bare, 1600, report.dateStamp);
   canvas.setPage(next);
-  if (shown != null && shown != next) shown.recycle();
   shown = next;
   canvas.setStrokes(InkCodec.decode(p.ink));
   canvas.setMarks(MarkCodec.decode(p.marks));
@@ -422,6 +421,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
    try {
     File pdf = PdfBuilder.create(this, report);
     runOnUiThread(() -> {
+     if (isFinishing()) return;
      new AlertDialog.Builder(this).setTitle("PDF ready").setMessage(ExportPreset.label(preset) + " · " + ExportPreset.formatSize(pdf.length())).setNegativeButton("Share", (d, w) -> share(pdf)).setPositiveButton("Preview", (d, w) -> {
       Intent preview = new Intent(this, PdfPreviewActivity.class);
       preview.putExtra("file", pdf.getName());
@@ -432,7 +432,7 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
      setResult(RESULT_OK, data);
     });
    } catch (Exception e) {
-    runOnUiThread(() -> Toast.makeText(this, "Could not prepare PDF: " + e.getMessage(), Toast.LENGTH_LONG).show());
+    runOnUiThread(() -> { if (!isFinishing()) Toast.makeText(this, "Could not prepare PDF: " + e.getMessage(), Toast.LENGTH_LONG).show(); });
    }
   }).start();
  }
@@ -489,4 +489,11 @@ public class ReviewActivity extends Activity implements PageCanvas.Listener {
  }
 
  @Override public void onBackPressed() { leave(); }
+
+ @Override protected void onDestroy() {
+  if (canvas != null) canvas.setPage(null);
+  Bitmaps.recycle(shown);
+  shown = null;
+  super.onDestroy();
+ }
 }

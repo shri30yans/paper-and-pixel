@@ -11,6 +11,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 /** Page preview with zoom, ink, captions, callouts, and signature stamps. */
 final class PageCanvas extends View {
@@ -45,7 +46,7 @@ final class PageCanvas extends View {
  private float zoom = 1f, panX, panY, lastX, lastY, downX, downY;
  private final ScaleGestureDetector scaler;
  private final GestureDetector gestures;
- private Bitmap stampPreview;
+ private final HashMap<String, Bitmap> stampCache = new HashMap<>();
 
  PageCanvas(Context context) {
   super(context);
@@ -76,7 +77,12 @@ final class PageCanvas extends View {
  private boolean selectedForCaptionPinch() { return mode == MODE_TEXT && zoom <= 1.05f; }
 
  void setListener(Listener listener) { this.listener = listener; }
- void setPage(Bitmap bitmap) { page = bitmap; requestLayout(); invalidate(); }
+ void setPage(Bitmap bitmap) {
+  Bitmaps.replace(page, bitmap);
+  page = bitmap;
+  requestLayout();
+  invalidate();
+ }
  void setMode(int mode) { this.mode = mode; invalidate(); }
  void setInkStyle(int color, float width) { inkColor = color; inkWidth = width; }
  void setMarkType(String type) { markType = type; }
@@ -222,7 +228,11 @@ final class PageCanvas extends View {
   Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   for (int i = 0; i < stamps.size(); i++) {
    StampCodec.Stamp s = stamps.get(i);
-   Bitmap sig = new SignatureStore(context).load(s.file);
+   Bitmap sig = stampCache.get(s.file);
+   if (sig == null) {
+    sig = new SignatureStore(context).load(s.file);
+    if (sig != null) stampCache.put(s.file, sig);
+   }
    if (sig == null) continue;
    float w = image.width() * s.scale;
    float h = w * sig.getHeight() / Math.max(1, sig.getWidth());
@@ -238,8 +248,13 @@ final class PageCanvas extends View {
     c.drawRect(left, top, left + w, top + h, p);
     p.setStyle(Paint.Style.FILL);
    }
-   sig.recycle();
   }
+ }
+
+ @Override protected void onDetachedFromWindow() {
+  for (Bitmap bitmap : stampCache.values()) Bitmaps.recycle(bitmap);
+  stampCache.clear();
+  super.onDetachedFromWindow();
  }
 
  private void drawLiveCaption(Canvas c) {

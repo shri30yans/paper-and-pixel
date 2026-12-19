@@ -39,11 +39,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
-import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -67,7 +63,7 @@ public class CameraActivity extends Activity {
  private String cameraId, reportId, mode = "scan";
  private Size previewSize, analysisSize;
  private int sensorOrientation, flashMode = 0;
- private boolean hasFlash, opening, analyzing;
+ private boolean hasFlash, opening, analyzing, capturing;
  private volatile boolean resumed;
  private ReportStore store;
  private ReportStore.Report report;
@@ -209,8 +205,16 @@ public class CameraActivity extends Activity {
   badge.setText(count == 0 ? "" : String.valueOf(count));
   badge.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
   thumb.setVisibility(count == 0 ? View.INVISIBLE : View.VISIBLE);
-  if (count > 0) thumb.setImageBitmap(PageRenderer.compose(this, report.photos.get(count - 1), 160));
-  else thumb.setImageDrawable(null);
+  if (count > 0) {
+   Bitmap next = PageRenderer.compose(this, report.photos.get(count - 1), 160);
+   Bitmap previous = thumb.getDrawable() instanceof android.graphics.drawable.BitmapDrawable ? ((android.graphics.drawable.BitmapDrawable) thumb.getDrawable()).getBitmap() : null;
+   thumb.setImageBitmap(next);
+   Bitmaps.replace(previous, next);
+  } else {
+   Bitmap previous = thumb.getDrawable() instanceof android.graphics.drawable.BitmapDrawable ? ((android.graphics.drawable.BitmapDrawable) thumb.getDrawable()).getBitmap() : null;
+   thumb.setImageDrawable(null);
+   Bitmaps.recycle(previous);
+  }
   overlay.setVisibility("photo".equals(mode) ? View.GONE : View.VISIBLE);
  }
 
@@ -361,26 +365,16 @@ public class CameraActivity extends Activity {
   lastAnalyzeAt = now;
   try {
    Image.Plane plane = image.getPlanes()[0];
-   ByteBuffer buffer = plane.getBuffer();
    int width = image.getWidth(), height = image.getHeight();
-   byte[] luma = new byte[width * height];
-   int rowStride = plane.getRowStride();
-   int pixelStride = plane.getPixelStride();
-   byte[] row = new byte[rowStride];
-   for (int y = 0; y < height; y++) {
-    buffer.position(y * rowStride);
-    int toRead = Math.min(rowStride, buffer.remaining());
-    buffer.get(row, 0, toRead);
-    for (int x = 0; x < width; x++) luma[y * width + x] = row[x * pixelStride];
-   }
+   byte[] luma = YuvFrames.luma(plane.getBuffer(), width, height, plane.getRowStride(), plane.getPixelStride());
    float[] quad = Detect.fromLuma(luma, width, height);
    int rotation = getWindowManager().getDefaultDisplay().getRotation();
    int degrees = rotation == Surface.ROTATION_90 ? 90 : rotation == Surface.ROTATION_180 ? 180 : rotation == Surface.ROTATION_270 ? 270 : 0;
    int angle = (sensorOrientation - degrees + 360) % 360;
    quad = Detect.rotate(quad, angle);
    float[] smooth = smoother.update(quad);
-   lastQuad = smooth;
-   runOnUiThread(() -> { if (overlay != null) overlay.setQuad(smooth); });
+   synchronized (this) { lastQuad = smooth; }
+   runOnUiThread(() -> { if (resumed && overlay != null && !isFinishing()) overlay.setQuad(smooth); });
   } catch (Exception ignored) {
   } finally {
    image.close();
@@ -389,7 +383,8 @@ public class CameraActivity extends Activity {
  }
 
  private void capture() {
-  if (camera == null || session == null) return;
+  if (capturing || camera == null || session == null) return;
+  capturing = true;
   try {
    CaptureRequest.Builder still = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
    still.addTarget(reader.getSurface());
@@ -405,6 +400,8 @@ public class CameraActivity extends Activity {
    session.capture(still.build(), null, worker);
    pulse();
   } catch (Exception e) {
+   capturing = false;
+   synchronized (pendingFiles) { pendingFiles.pollLast(); }
    Toast.makeText(this, "Could not take photo. Try again.", Toast.LENGTH_LONG).show();
   }
  }
@@ -424,16 +421,26 @@ public class CameraActivity extends Activity {
    byte[] bytes = new byte[buffer.remaining()];
    buffer.get(bytes);
    try (FileOutputStream out = openFileOutput(name, 0)) { out.write(bytes); }
-   final float[] quad = lastQuad == null ? null : lastQuad.clone();
-   runOnUiThread(() -> openScan(name, quad));
+   float[] quad;
+   synchronized (this) { quad = lastQuad == null ? null : lastQuad.clone(); }
+   runOnUiThread(() -> {
+    capturing = false;
+    if (resumed && !isFinishing()) openScan(name, quad);
+   });
   } catch (Exception e) {
-   runOnUiThread(() -> Toast.makeText(this, "Could not save photo. Try again.", Toast.LENGTH_LONG).show());
+   capturing = false;
+   runOnUiThread(() -> { if (!isFinishing()) Toast.makeText(this, "Could not save photo. Try again.", Toast.LENGTH_LONG).show(); });
   }
  }
 
- private void openScan(String file) { openScan(file, lastQuad); }
+ private void openScan(String file) {
+  float[] quad;
+  synchronized (this) { quad = lastQuad == null ? null : lastQuad.clone(); }
+  openScan(file, quad);
+ }
 
  private void openScan(String file, float[] quad) {
+  if (!resumed || isFinishing()) return;
   Intent i = new Intent(this, ScanActivity.class);
   i.putExtra("file", file);
   i.putExtra("report", reportId);
@@ -467,6 +474,7 @@ public class CameraActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   if (request == SCAN) {
+   capturing = false;
    refreshChrome();
    if (result == RESULT_OK && data != null && data.getBooleanExtra("review", false)) openReview();
   } else if (request == PICK && result == RESULT_OK && data != null && data.getData() != null) {
@@ -484,10 +492,10 @@ public class CameraActivity extends Activity {
     if (in == null) throw new java.io.IOException();
     byte[] b = new byte[16384]; int n;
     while ((n = in.read(b)) != -1) out.write(b, 0, n);
-    runOnUiThread(() -> openScan(file));
+    runOnUiThread(() -> { if (resumed && !isFinishing()) openScan(file); });
    } catch (Exception e) {
     new File(getFilesDir(), file).delete();
-    runOnUiThread(() -> Toast.makeText(this, "Could not open that image.", Toast.LENGTH_LONG).show());
+    runOnUiThread(() -> { if (!isFinishing()) Toast.makeText(this, "Could not open that image.", Toast.LENGTH_LONG).show(); });
    }
   });
  }

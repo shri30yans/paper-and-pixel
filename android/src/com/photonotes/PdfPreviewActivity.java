@@ -84,7 +84,7 @@ public class PdfPreviewActivity extends Activity {
    b.eraseColor(Color.WHITE);
    p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
    image.setImageBitmap(b);
-   if (current != null) current.recycle();
+   Bitmaps.replace(current, b);
    current = b;
   }
   pageLabel.setText((page + 1) + "/" + renderer.getPageCount());
@@ -103,6 +103,8 @@ public class PdfPreviewActivity extends Activity {
  @Override protected void onDestroy() {
   if (renderer != null) renderer.close();
   try { if (fd != null) fd.close(); } catch (Exception ignored) {}
+  Bitmaps.recycle(current);
+  current = null;
   super.onDestroy();
  }
 }

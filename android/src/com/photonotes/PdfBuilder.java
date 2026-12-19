@@ -93,7 +93,10 @@ final class PdfBuilder {
  private static void renderIdCard(Context context, ReportStore.Photo front, ReportStore.Photo back, ReportStore.Report report, ArrayList<byte[]> pages, ArrayList<Boolean> orientations, int quality, int maxSide) throws Exception {
   Bitmap a = PageRenderer.compose(context, front, maxSide, report.dateStamp);
   Bitmap b = PageRenderer.compose(context, back, maxSide, report.dateStamp);
-  if (a == null || b == null) throw new IOException("An ID card photo could not be opened.");
+  if (a == null || b == null) {
+   Bitmaps.recycle(a); Bitmaps.recycle(b);
+   throw new IOException("An ID card photo could not be opened.");
+  }
   int pageWidth = 1190, pageHeight = 1684;
   Bitmap page = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888);
   Canvas canvas = new Canvas(page);
